@@ -1,6 +1,7 @@
 ---
 import { SITE } from '../site.config';
 import AdScript from '../components/AdScript.astro';
+import Mascot from '../components/Mascot.astro';
 
 interface Props {
   title: string;
@@ -37,18 +38,24 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
     {jsonLd.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
+    <link rel="preload" href="/fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <AdScript />
   </head>
   <body>
     <header class="site-header">
-      <a href="/" class="logo">{SITE.name}</a>
+      <a href="/" class="logo" aria-label={`${SITE.name} home`}>
+        <Mascot size={40} class="logo-mascot" />
+        <span class="logo-text">{SITE.name}</span>
+      </a>
       <nav aria-label="Categories">
-        <a href="/category/puzzle/">Puzzle</a>
-        <a href="/category/action/">Action</a>
+        <a href="/category/puzzle/" class="pill pill-pink">Puzzle</a>
+        <a href="/category/action/" class="pill pill-sky">Action</a>
       </nav>
     </header>
     <main><slot /></main>
     <footer class="site-footer">
+      <Mascot size={56} mood="cheer" />
+      <p class="bye">See you next round!</p>
       <nav aria-label="Site">
         <a href="/about/">About</a>
         <a href="/privacy/">Privacy Policy</a>
@@ -59,30 +66,91 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
   </body>
 </html>
 <style is:global>
+  /* アニメ調の共通デザイン。太い輪郭線・ベタの影・ポップな配色で統一する */
+  @font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/fredoka-latin-500-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/fredoka-latin-700-normal.woff2') format('woff2'); }
   :root {
-    --fg: #1d2330;
-    --muted: #5b6475;
-    --bg: #f6f7f9;
+    --ink: #2b2350;
+    --fg: #2b2350;
+    --muted: #6a6390;
+    --bg: #eaf6ff;
     --card: #ffffff;
-    --line: #e3e6eb;
-    --accent: #1f6feb;
-    color-scheme: light dark;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg: #e8ebf0; --muted: #9aa3b2; --bg: #14171c; --card: #1d2128; --line: #2c323c; --accent: #5b9bff; }
+    --line: #2b2350;
+    --pink: #ff5fa2;
+    --pink-soft: #ffd6e8;
+    --yellow: #ffd23f;
+    --sky: #4cc9f0;
+    --sky-soft: #c9efff;
+    --mint: #3ee6b0;
+    --lilac: #a78bfa;
+    --accent: #ff3d8b;
+    --shadow: 4px 4px 0 var(--ink);
+    --shadow-lg: 6px 6px 0 var(--ink);
+    --radius: 18px;
+    color-scheme: light;
+    font-family: 'Fredoka', ui-rounded, 'Hiragino Maru Gothic ProN', system-ui, sans-serif;
+    font-weight: 500;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%; }
-  a { color: var(--accent); }
+  body {
+    margin: 0; color: var(--fg); line-height: 1.65; -webkit-text-size-adjust: 100%;
+    background-color: var(--bg);
+    /* 水玉（ハーフトーン）の背景 */
+    background-image: radial-gradient(rgb(76 201 240 / 0.22) 2px, transparent 2.5px);
+    background-size: 22px 22px;
+  }
+  a { color: var(--accent); font-weight: 700; }
   main { max-width: 1080px; margin: 0 auto; padding: 16px; min-height: 70vh; }
-  h1 { font-size: 1.5rem; line-height: 1.4; margin: 8px 0 12px; }
-  h2 { font-size: 1.15rem; margin: 28px 0 10px; }
-  .site-header { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
-  .site-header nav { display: flex; gap: 14px; font-size: 0.9rem; }
-  .site-header a { text-decoration: none; }
-  .logo { font-weight: 700; color: var(--fg) !important; }
-  .site-footer { border-top: 1px solid var(--line); padding: 20px 16px 32px; text-align: center; font-size: 0.85rem; color: var(--muted); }
+  h1, h2, h3 { font-weight: 700; letter-spacing: 0.01em; }
+  h1 { font-size: 1.9rem; line-height: 1.25; margin: 10px 0 12px; }
+  h2 { font-size: 1.3rem; margin: 30px 0 12px; }
+  /* 見出しの吹き出しラベル */
+  .tag-title { display: inline-flex; align-items: center; gap: 8px; background: var(--yellow); border: 3px solid var(--ink); border-radius: 999px; padding: 2px 16px 2px 12px; box-shadow: var(--shadow); transform: rotate(-1.5deg); }
+  .tag-title a { color: inherit; text-decoration: none; }
+  .site-header {
+    display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 8px 14px; background: #fff; border-bottom: 3px solid var(--ink);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .site-header nav { display: flex; gap: 8px; }
+  .logo { display: flex; align-items: center; gap: 6px; text-decoration: none; }
+  .logo-mascot { transition: transform 0.3s cubic-bezier(.34,1.56,.64,1); }
+  .logo:hover .logo-mascot { transform: rotate(-12deg) scale(1.1); }
+  .logo-text {
+    font-size: 1.5rem; font-weight: 700; color: #fff; letter-spacing: 0.02em;
+    -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill;
+    text-shadow: 3px 3px 0 var(--pink);
+  }
+  .pill {
+    display: inline-block; text-decoration: none; color: var(--ink); font-size: 0.9rem;
+    padding: 4px 14px; border: 3px solid var(--ink); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink);
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .pill:hover { transform: translate(-1px, -2px); box-shadow: 4px 5px 0 var(--ink); }
+  .pill:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  .pill-pink { background: var(--pink-soft); }
+  .pill-sky { background: var(--sky-soft); }
+  /* ぷにっと押せるボタン */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font: inherit; font-weight: 700; font-size: 1.1rem; color: #fff; text-decoration: none; cursor: pointer;
+    padding: 12px 28px; border: 3px solid var(--ink); border-radius: 999px;
+    background: linear-gradient(180deg, #ff7fb6 0%, var(--accent) 60%); box-shadow: var(--shadow);
+    -webkit-text-stroke: 0; text-shadow: 0 2px 0 rgb(0 0 0 / 0.2);
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .btn:hover { transform: translate(-1px, -2px) scale(1.02); box-shadow: 5px 6px 0 var(--ink); }
+  .btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+  .btn-yellow { background: linear-gradient(180deg, #fff27a 0%, var(--yellow) 60%); color: var(--ink); text-shadow: none; }
+  .panel { background: var(--card); border: 3px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 16px 18px; }
+  .site-footer {
+    margin-top: 40px; border-top: 3px solid var(--ink); background: #fff;
+    padding: 20px 16px 32px; text-align: center; font-size: 0.85rem; color: var(--muted);
+  }
+  .site-footer .bye { font-weight: 700; color: var(--ink); margin: 0 0 8px; }
   .site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; }
   .muted { color: var(--muted); }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+  @keyframes pop-in { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>

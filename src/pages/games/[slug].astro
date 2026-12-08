@@ -4,7 +4,7 @@ import GamePlayer from '../../components/GamePlayer.astro';
 import DeviceBadge from '../../components/DeviceBadge.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import GameGrid from '../../components/GameGrid.astro';
-import { getGames, videoGameJsonLd, absolute, gamePath, type Game } from '../../lib/games';
+import { getGames, videoGameJsonLd, absolute, gamePath, thumbPath, type Game } from '../../lib/games';
 import { CATEGORIES } from '../../site.config';
 import { render } from 'astro:content';
 
@@ -35,27 +35,42 @@ const jsonLd = [
 <Base title={`${game.data.title} - Play Free Online`} description={game.data.description} image={`/og/${game.id}.png`} type="article" jsonLd={jsonLd}>
   <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
   <h1>{game.data.title}</h1>
-  <p class="meta"><DeviceBadge devices={game.data.devices} /> Free · Controls: {game.data.controls}</p>
+  <p class="meta"><DeviceBadge devices={game.data.devices} /> <span class="chip">Free</span> <span class="chip">🎮 {game.data.controls}</span></p>
 
-  <GamePlayer slug={game.id} title={game.data.title} orientation={game.data.orientation} pcOnly={pcOnly} />
+  <GamePlayer
+    slug={game.id}
+    title={game.data.title}
+    thumb={thumbPath(game)}
+    orientation={game.data.orientation}
+    pcOnly={pcOnly}
+    score={game.data.score}
+    next={related[0] && { href: gamePath(related[0].id), title: related[0].data.title }}
+  />
 
   <p class="desc">{game.data.description}</p>
 
   <AdSlot slot="" />
 
-  <article class="body"><Content /></article>
+  <article class="body panel"><Content /></article>
 
   {related.length > 0 && (
     <section>
-      <h2>More Games</h2>
+      <h2><span class="tag-title">🎲 More Games</span></h2>
       <GameGrid games={related} />
     </section>
   )}
 </Base>
 <style>
-  .crumbs { font-size: 0.8rem; color: var(--muted); }
+  .crumbs { font-size: 0.82rem; color: var(--muted); }
   .crumbs a { color: var(--muted); }
-  .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.85rem; color: var(--muted); margin: -4px 0 10px; }
-  .desc { margin-top: 14px; }
-  .body :global(h2) { border-left: 4px solid var(--accent); padding-left: 8px; }
+  h1 { color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--pink); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; margin: -2px 0 12px; }
+  .chip { border: 2px solid var(--ink); border-radius: 999px; padding: 0 10px; background: #fff; font-size: 0.75rem; font-weight: 700; }
+  .desc { margin-top: 16px; font-size: 1.02rem; }
+  .body { margin-top: 18px; }
+  .body :global(h2) { display: inline-block; margin: 18px 0 8px; padding: 0 12px; background: var(--sky-soft); border: 2px solid var(--ink); border-radius: 10px; font-size: 1.1rem; }
+  .body :global(h2:first-child) { margin-top: 0; }
+  .body :global(table) { border-collapse: collapse; }
+  .body :global(th), .body :global(td) { border: 2px solid var(--ink); padding: 2px 12px; }
+  .body :global(th) { background: var(--pink-soft); }
 </style>

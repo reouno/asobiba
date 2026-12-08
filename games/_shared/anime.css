@@ -1,0 +1,26 @@
+/* ゲーム共通のアニメ調スタイル（ポータルと同じ配色・フォント） */
+@font-face { font-family: 'Fredoka'; font-weight: 500; font-display: swap; src: url('fredoka-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Fredoka'; font-weight: 700; font-display: swap; src: url('fredoka-latin-700-normal.woff2') format('woff2'); }
+:root {
+  --ink: #2b2350; --pink: #ff5fa2; --accent: #ff3d8b; --yellow: #ffd23f; --sky: #4cc9f0; --mint: #3ee6b0; --lilac: #a78bfa;
+  font-family: 'Fredoka', ui-rounded, system-ui, sans-serif; font-weight: 500; color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.outline { color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--pink); }
+.btn {
+  font: inherit; font-weight: 700; font-size: 1.25rem; color: #fff; cursor: pointer; padding: 12px 30px;
+  border: 4px solid var(--ink); border-radius: 999px; background: linear-gradient(180deg, #ff8cc0, var(--accent) 65%);
+  box-shadow: 4px 4px 0 var(--ink); text-shadow: 0 2px 0 rgb(0 0 0 / .2); transition: transform .1s, box-shadow .1s;
+}
+.btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.yellow { background: linear-gradient(180deg, #fff27a, var(--yellow) 65%); color: var(--ink); text-shadow: none; }
+.icon-btn { font: inherit; width: 40px; height: 40px; border: 3px solid var(--ink); border-radius: 50%; background: #fff; box-shadow: 2px 2px 0 var(--ink); cursor: pointer; font-size: 18px; line-height: 1; padding: 0; }
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 16px; z-index: 20; }
+.overlay[hidden] { display: none; }
+.card { background: #fff; border: 4px solid var(--ink); border-radius: 22px; box-shadow: 6px 6px 0 var(--ink); padding: 18px 22px; }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0; } 65% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(4deg); } }
+@keyframes floatup { to { transform: translateY(-40px); opacity: 0; } }
+.pop { animation: pop .45s cubic-bezier(.34,1.56,.64,1) both; }
+.bob { animation: bob 1.6s ease-in-out infinite; }

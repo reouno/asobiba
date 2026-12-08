@@ -5,73 +5,216 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="robots" content="noindex">
 <title>Number Touch 25</title>
+<link rel="stylesheet" href="../_shared/anime.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #2a6fdb; color: #fff; font-family: system-ui, -apple-system, sans-serif; -webkit-user-select: none; user-select: none; touch-action: manipulation; overflow: hidden; }
-  #app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px; box-sizing: border-box; }
-  #hud { display: flex; gap: 24px; font-size: 18px; font-variant-numeric: tabular-nums; }
-  #grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(92vw, 60vh); aspect-ratio: 1; }
-  #grid button { border: 0; border-radius: 10px; background: #fff; color: #14365e; font-size: clamp(16px, 5vmin, 30px); font-weight: 700; cursor: pointer; }
-  #grid button.done { background: rgba(255,255,255,0.18); color: rgba(255,255,255,0.4); }
-  #grid button.miss { animation: shake .2s; background: #ff6b6b; }
-  @keyframes shake { 50% { transform: translateX(4px); } }
-  #start { border: 0; border-radius: 999px; padding: 14px 36px; font-size: 20px; font-weight: 700; background: #ffd166; color: #14365e; cursor: pointer; }
-  #msg { min-height: 1.5em; font-size: 16px; text-align: center; }
+  body {
+    background: #ffb3d6;
+    background-image: repeating-conic-gradient(from 0deg at 50% 40%, #ffc9e2 0deg 8deg, #ff9fcb 8deg 18deg);
+  }
+  #app { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; }
+  #top { width: min(92vw, 60vh); display: flex; align-items: center; gap: 8px; }
+  #hud { flex: 1; display: flex; justify-content: space-between; align-items: center; background: #fff; border: 3px solid var(--ink); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink); padding: 4px 14px; font-size: 17px; font-variant-numeric: tabular-nums; }
+  #hud b { font-weight: 700; }
+  #next { display: inline-block; min-width: 1.6em; text-align: center; background: var(--yellow); border: 2px solid var(--ink); border-radius: 8px; }
+  #bar { width: min(92vw, 60vh); height: 14px; background: #fff; border: 3px solid var(--ink); border-radius: 999px; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--sky), var(--mint)); transition: width .12s; }
+  #grid { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; width: min(92vw, 60vh); aspect-ratio: 1; }
+  .tile {
+    position: relative; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink);
+    font: inherit; font-size: clamp(17px, 5.4vmin, 32px); font-weight: 700; cursor: pointer; box-shadow: 3px 3px 0 var(--ink);
+    transition: transform .08s; padding: 0;
+  }
+  .tile:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  .tile.done { background: rgba(255,255,255,.35); color: transparent; border-color: rgba(43,35,80,.35); box-shadow: none; animation: done .3s ease-out; }
+  .tile.done::after { content: '★'; position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,210,63,.9); font-size: .8em; -webkit-text-stroke: 2px rgba(43,35,80,.5); }
+  .tile.miss { animation: shake .25s; background: #ff6b6b; color: #fff; }
+  .tile.hint { animation: glow 1s ease-in-out infinite; }
+  @keyframes done { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  @keyframes shake { 25% { transform: translateX(-5px) rotate(-4deg); } 75% { transform: translateX(5px) rotate(4deg); } }
+  @keyframes glow { 50% { background: #fff6c4; } }
+  .spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); pointer-events: none; z-index: 5; transition: transform .45s cubic-bezier(.2,.8,.3,1), opacity .45s; }
+  .float { position: absolute; font-weight: 700; font-size: 20px; pointer-events: none; z-index: 6; animation: floatup .7s ease-out forwards; }
+  .float.bad { color: #fff; -webkit-text-stroke: 4px #d62d5a; paint-order: stroke fill; }
+  #combo { position: absolute; top: 8%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 700; white-space: nowrap; z-index: 8; pointer-events: none; }
+  #combo:empty { display: none; }
+  #title h1 { margin: 0; font-size: clamp(34px, 9vmin, 56px); line-height: 1.05; }
+  #title p { margin: 6px 0 0; font-weight: 700; }
+  #count { font-size: 110px; font-weight: 700; }
+  #result .rank { font-size: 84px; line-height: 1; font-weight: 700; }
+  #result .time { font-size: 34px; font-weight: 700; margin: 4px 0; }
+  #result .sub { margin: 0 0 6px; color: #6a6390; font-size: 15px; max-width: 280px; }
+  #result .record { display: inline-block; background: var(--yellow); border: 3px solid var(--ink); border-radius: 999px; padding: 0 14px; font-weight: 700; transform: rotate(-4deg); }
+  .r-S { color: #ff3d8b; } .r-A { color: #ff8a3d; } .r-B { color: #2bb7e0; } .r-C { color: #2fbf8f; } .r-D { color: #8a80b8; }
+  .dim { background: rgba(43,35,80,.35); }
+  #mute { position: absolute; top: 10px; right: 10px; z-index: 30; }
+  .key { font-size: 14px; margin: 0; font-weight: 700; -webkit-text-stroke-width: 4px; text-shadow: none; }
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="hud"><span>Next: <b id="next">1</b></span><span>Time: <b id="time">0.00</b></span><span>Best: <b id="best">-</b></span></div>
+  <button id="mute" class="icon-btn" aria-label="Sound on/off">🔊</button>
+  <div id="top">
+    <div id="hud"><span>Next <b id="next">1</b></span><span>⏱ <b id="time">0.00</b></span><span>★ <b id="best">-</b></span></div>
+  </div>
+  <div id="bar"><div id="fill"></div></div>
   <div id="grid"></div>
-  <div id="msg">Tap 1 to 25 in order</div>
-  <button id="start">Start</button>
+  <div id="combo" class="outline"></div>
+
+  <div id="title" class="overlay dim">
+    <div class="card pop">
+      <div id="t-mascot" class="bob"></div>
+      <h1 class="outline">Number<br>Touch 25</h1>
+      <p>Tap 1 → 25 as fast as you can!</p>
+    </div>
+    <button id="startBtn" class="btn">▶ Start</button>
+    <p class="key outline">Space / Enter works too</p>
+  </div>
+  <div id="countdown" class="overlay" hidden><div id="count" class="outline"></div></div>
+  <div id="result" class="overlay dim" hidden>
+    <div class="card pop">
+      <div id="r-mascot"></div>
+      <div id="r-record"></div>
+      <div class="rank"></div>
+      <div class="time"></div>
+      <p class="sub"></p>
+    </div>
+    <button id="retryBtn" class="btn">↻ One more!</button>
+  </div>
 </div>
 <script src="../_sdk/portal-sdk.js"></script>
+<script src="../_shared/fx.js"></script>
 <script>
 (function () {
-  var grid = document.getElementById('grid'), nextEl = document.getElementById('next'), timeEl = document.getElementById('time');
-  var bestEl = document.getElementById('best'), msg = document.getElementById('msg'), startBtn = document.getElementById('start');
-  var KEY = 'number-touch:best', next = 1, t0 = 0, penalty = 0, raf = 0, playing = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var grid = $('grid'), nextEl = $('next'), timeEl = $('time'), bestEl = $('best'), fill = $('fill'), comboEl = $('combo');
+  var titleEl = $('title'), countEl = $('countdown'), resultEl = $('result');
+  var KEY = 'number-touch:best', next = 1, t0 = 0, penalty = 0, raf = 0, state = 'title';
+  var combo = 0, lastHit = 0, hintTimer = 0;
+  var COLORS = ['#ff5fa2', '#ffd23f', '#4cc9f0', '#3ee6b0', '#a78bfa'];
+  // ランクの基準（秒）。説明ページ（src/content/games/number-touch.md）の表と合わせる
+  var RANKS = [['S', 14, 'Lightning fingers!'], ['A', 18, 'Super fast!'], ['B', 24, 'Nice speed!'], ['C', 32, 'Getting there!'], ['D', Infinity, 'Warming up!']];
+
+  $('t-mascot').innerHTML = FX.mascot('happy', 90);
+  $('mute').textContent = FX.isMuted() ? '🔇' : '🔊';
+  $('mute').addEventListener('click', function () { $('mute').textContent = FX.toggleMute() ? '🔇' : '🔊'; });
+
   function readBest() { try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; } }
   function writeBest(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
   function showBest() { var b = readBest(); bestEl.textContent = b ? b.toFixed(2) : '-'; }
   function elapsed() { return (performance.now() - t0) / 1000 + penalty; }
   function tick() { timeEl.textContent = elapsed().toFixed(2); raf = requestAnimationFrame(tick); }
+
   function build() {
     var nums = []; for (var i = 1; i <= 25; i++) nums.push(i);
     for (var j = nums.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var tmp = nums[j]; nums[j] = nums[k]; nums[k] = tmp; }
     grid.innerHTML = '';
     nums.forEach(function (n) {
-      var b = document.createElement('button'); b.textContent = n; b.dataset.n = n;
-      b.addEventListener('pointerdown', function () { hit(b); });
+      var b = document.createElement('button'); b.className = 'tile'; b.textContent = n; b.dataset.n = n;
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); hit(b); });
       grid.appendChild(b);
     });
   }
-  function hit(b) {
-    if (!playing || b.classList.contains('done')) return;
-    if (Number(b.dataset.n) === next) {
-      b.classList.add('done'); next++;
-      nextEl.textContent = next <= 25 ? next : '-';
-      if (next > 25) finish();
-    } else {
-      penalty += 0.5; b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss');
+
+  function center(b) {
+    var r = b.getBoundingClientRect(), g = grid.getBoundingClientRect();
+    return { x: r.left - g.left + r.width / 2, y: r.top - g.top + r.height / 2, w: r.width };
+  }
+  function burst(b) {
+    var c = center(b);
+    for (var i = 0; i < 7; i++) {
+      var s = document.createElement('span'); s.className = 'spark';
+      s.style.left = c.x - 5 + 'px'; s.style.top = c.y - 5 + 'px'; s.style.background = COLORS[i % COLORS.length];
+      grid.appendChild(s);
+      (function (s, a) {
+        requestAnimationFrame(function () { requestAnimationFrame(function () { s.style.transform = 'translate(' + Math.cos(a) * 44 + 'px,' + Math.sin(a) * 44 + 'px) scale(.3)'; s.style.opacity = '0'; }); });
+        setTimeout(function () { s.remove(); }, 500);
+      })(s, (i / 7) * Math.PI * 2 + Math.random() * 0.5);
     }
   }
+  function floatText(b, text, cls) {
+    var c = center(b);
+    var f = document.createElement('span'); f.className = 'float ' + (cls || ''); f.textContent = text;
+    f.style.left = c.x - c.w / 2 + 4 + 'px'; f.style.top = c.y - c.w / 2 - 6 + 'px';
+    grid.appendChild(f); setTimeout(function () { f.remove(); }, 700);
+  }
+  function scheduleHint() {
+    // 3秒迷ったら次の数字をそっと光らせる（イライラさせない）
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () {
+      var t = grid.querySelector('[data-n="' + next + '"]'); if (t && state === 'play') t.classList.add('hint');
+    }, 3000);
+  }
+
+  function hit(b) {
+    if (state !== 'play' || b.classList.contains('done')) return;
+    if (Number(b.dataset.n) === next) {
+      var now = performance.now();
+      combo = now - lastHit < 700 ? combo + 1 : 1; lastHit = now;
+      b.classList.remove('hint'); b.classList.add('done'); burst(b); FX.blip(next);
+      next++; fill.style.width = ((next - 1) / 25 * 100) + '%';
+      nextEl.textContent = next <= 25 ? next : '★';
+      if (combo >= 3) { comboEl.textContent = 'Combo ×' + combo + '!'; comboEl.classList.remove('pop'); void comboEl.offsetWidth; comboEl.classList.add('pop'); }
+      else comboEl.textContent = '';
+      if (next > 25) finish(); else scheduleHint();
+    } else {
+      penalty += 0.5; combo = 0; comboEl.textContent = '';
+      b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss');
+      setTimeout(function () { b.classList.remove('miss'); }, 260);
+      floatText(b, '+0.5s', 'bad'); FX.miss();
+      if (navigator.vibrate) navigator.vibrate(30);
+    }
+  }
+
+  function countdown() {
+    if (state === 'count' || state === 'play') return;
+    FX.unlock(); build(); showBest();
+    next = 1; penalty = 0; combo = 0; nextEl.textContent = '1'; fill.style.width = '0'; timeEl.textContent = '0.00'; comboEl.textContent = '';
+    titleEl.hidden = true; resultEl.hidden = true; countEl.hidden = false; state = 'count';
+    var n = 3, c = $('count');
+    (function step() {
+      c.textContent = n > 0 ? n : 'GO!'; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
+      FX.count(n === 0);
+      if (n === 0) { setTimeout(start, 350); return; }
+      n--; setTimeout(step, 600);
+    })();
+  }
   function start() {
-    build(); next = 1; penalty = 0; nextEl.textContent = '1'; playing = true;
-    startBtn.style.visibility = 'hidden'; msg.textContent = '';
-    t0 = performance.now(); cancelAnimationFrame(raf); tick();
+    countEl.hidden = true; state = 'play'; t0 = performance.now(); lastHit = 0;
+    cancelAnimationFrame(raf); tick(); scheduleHint();
   }
   function finish() {
-    playing = false; cancelAnimationFrame(raf);
+    state = 'result'; cancelAnimationFrame(raf); clearTimeout(hintTimer);
     var t = Math.round(elapsed() * 100) / 100; timeEl.textContent = t.toFixed(2);
-    var best = readBest(), isBest = !best || t < best;
+    var prev = readBest(), isBest = !prev || t < prev;
     if (isBest) writeBest(t);
     showBest();
-    msg.textContent = (isBest ? 'New best! ' : '') + t.toFixed(2) + ' s';
-    startBtn.textContent = 'Play again'; startBtn.style.visibility = 'visible';
+    var rank = RANKS.filter(function (r) { return t < r[1]; })[0];
+    var card = resultEl.querySelector('.card');
+    $('r-mascot').innerHTML = FX.mascot(rank[0] === 'D' ? 'happy' : 'cheer', 70);
+    $('r-record').innerHTML = isBest ? '<span class="record">✨ NEW RECORD! ✨</span>' : '';
+    var rk = card.querySelector('.rank');
+    rk.className = 'rank outline r-' + rank[0]; rk.textContent = rank[0];
+    card.querySelector('.time').textContent = t.toFixed(2) + ' s';
+    var sub = rank[2];
+    if (!isBest) sub += ' Best ' + prev.toFixed(2) + ' s, just ' + (t - prev).toFixed(2) + ' s away.';
+    else if (prev) sub += ' You beat your old best by ' + (prev - t).toFixed(2) + ' s!';
+    // 次のランクまでの目標を見せて「もう1回」を誘う
+    var idx = RANKS.indexOf(rank);
+    if (idx > 0) sub += ' Rank ' + RANKS[idx - 1][0] + ' is under ' + RANKS[idx - 1][1] + ' s.';
+    card.querySelector('.sub').textContent = sub;
+    setTimeout(function () {
+      resultEl.hidden = false; card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
+      if (isBest) FX.win(); else FX.count(true);
+      $('retryBtn').focus();
+    }, 250);
     Portal.reportScore(t); Portal.complete();
   }
-  startBtn.addEventListener('click', start);
+
+  $('startBtn').addEventListener('click', countdown);
+  $('retryBtn').addEventListener('click', countdown);
+  addEventListener('keydown', function (e) {
+    if ((e.key === ' ' || e.key === 'Enter') && (state === 'title' || state === 'result')) { e.preventDefault(); countdown(); }
+  });
   build(); showBest(); Portal.ready();
 })();
 </script>

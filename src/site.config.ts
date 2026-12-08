@@ -6,7 +6,7 @@ export const SITE = {
     'Free browser games you can play instantly. No downloads, no sign-up. Open a game on your phone or PC and start playing.',
   lang: 'en',
   locale: 'en_US',
-  themeColor: '#1f6feb',
+  themeColor: '#ff5fa2',
 } as const;
 
 /** ゲーム本体を配信するオリジン。本番はポータルと別オリジン（サブドメイン）にする */

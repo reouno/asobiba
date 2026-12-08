@@ -1,36 +1,67 @@
 ---
 import { PLAY_ORIGIN, playUrl } from '../site.config';
+import Mascot from './Mascot.astro';
 interface Props {
   slug: string;
   title: string;
+  thumb: string;
   orientation: 'portrait' | 'landscape';
   pcOnly: boolean;
+  score: { label: string; unit: string; better: 'lower' | 'higher'; decimals: number };
+  next?: { href: string; title: string };
 }
-const { slug, title, orientation, pcOnly } = Astro.props;
+const { slug, title, thumb, orientation, pcOnly, score, next } = Astro.props;
 const src = playUrl(slug);
 // 本番は別オリジンなので allow-same-origin を付けてもポータル側には触れない
 const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
 ---
-<section class:list={['player', orientation]} data-src={src} data-title={title} data-sandbox={sandbox} data-play-origin={PLAY_ORIGIN}>
+<section
+  class:list={['player', orientation]}
+  data-slug={slug}
+  data-src={src}
+  data-title={title}
+  data-sandbox={sandbox}
+  data-play-origin={PLAY_ORIGIN}
+  data-better={score.better}
+  data-unit={score.unit}
+  data-decimals={score.decimals}
+>
   <div class="stage">
-    <img src={`/thumbs/${slug}.svg`} alt="" width="640" height="360" fetchpriority="high" />
-    <button type="button" class="play">▶ Play</button>
+    <img src={thumb} alt="" width="640" height="360" fetchpriority="high" />
+    <button type="button" class="play"><span class="tri" aria-hidden="true">▶</span> Play!</button>
   </div>
-  {pcOnly && <p class="note">This game needs a keyboard. Play it on a PC for the best experience.</p>}
+  {pcOnly && <p class="note">⌨️ This game needs a keyboard. Play it on a PC for the best experience.</p>}
   <div class="tools" hidden>
-    <button type="button" class="fs">Fullscreen</button>
-    <span class="result" aria-live="polite"></span>
+    <button type="button" class="fs">⛶ Fullscreen</button>
+    <span class="streak" aria-live="polite"></span>
+  </div>
+  <div class="result panel" hidden aria-live="polite">
+    <div class="confetti" aria-hidden="true"></div>
+    <div class="r-mascot"><Mascot size={84} mood="cheer" /></div>
+    <div class="r-body">
+      <p class="r-title"></p>
+      <p class="r-sub"></p>
+      {next && <a class="btn btn-yellow r-next" href={next.href}>Next: {next.title} →</a>}
+    </div>
   </div>
 </section>
 <script>
-  // ゲーム本体（iframe）は「プレイする」を押すまで一切読み込まない
+  // ゲーム本体（iframe）は「Play!」を押すまで一切読み込まない
+  import { recordPlay, recordScore, formatScore, currentStreak, type Better } from '../scripts/progress';
   type PortalMsg = { source: 'portal-sdk'; type: string; value?: number; stage?: number };
 
   for (const el of document.querySelectorAll<HTMLElement>('.player')) {
     const stage = el.querySelector<HTMLElement>('.stage')!;
     const tools = el.querySelector<HTMLElement>('.tools')!;
     const result = el.querySelector<HTMLElement>('.result')!;
+    const rTitle = result.querySelector<HTMLElement>('.r-title')!;
+    const rSub = result.querySelector<HTMLElement>('.r-sub')!;
     const btn = el.querySelector<HTMLButtonElement>('.play')!;
+    const slug = el.dataset.slug!;
+    const better = el.dataset.better as Better;
+    const unit = el.dataset.unit ?? '';
+    const decimals = Number(el.dataset.decimals ?? 0);
+    const fmt = (v: number) => formatScore(v, unit, decimals);
     let frame: HTMLIFrameElement | null = null;
 
     btn.addEventListener('click', () => {
@@ -42,6 +73,9 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       stage.replaceChildren(frame);
       tools.hidden = false;
       frame.focus();
+      const { store, streakUp } = recordPlay(slug);
+      const n = currentStreak(store);
+      el.querySelector('.streak')!.textContent = streakUp && n > 1 ? `🔥 ${n} day streak!` : `🔥 ${n} day streak`;
     });
 
     el.querySelector('.fs')!.addEventListener('click', () => {
@@ -53,23 +87,66 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       if (!frame || e.source !== frame.contentWindow || e.origin !== expected) return;
       const msg = e.data;
       if (!msg || msg.source !== 'portal-sdk') return;
-      // 初期版は表示だけ。将来ここでポイント付与APIを呼ぶ（サーバー側で検証）
-      if (msg.type === 'score' && typeof msg.value === 'number') result.textContent = `Score: ${msg.value}`;
-      if (msg.type === 'complete') result.textContent = 'Cleared!';
+      // 初期版はブラウザ内の記録と表示だけ。将来ここでポイント付与APIを呼ぶ（サーバー側で検証）
+      if (msg.type === 'score' && typeof msg.value === 'number' && Number.isFinite(msg.value)) {
+        const v = msg.value;
+        const { isBest, prev } = recordScore(slug, v, better);
+        result.hidden = false;
+        result.classList.toggle('is-best', isBest);
+        result.classList.remove('bump'); void result.offsetWidth; result.classList.add('bump');
+        if (isBest) {
+          rTitle.textContent = prev === undefined ? `First record: ${fmt(v)}!` : `New best: ${fmt(v)}!`;
+          rSub.textContent = prev === undefined ? 'Can you beat it?' : `Old best was ${fmt(prev)}. Keep going!`;
+        } else {
+          const gap = Math.abs(v - prev!);
+          rTitle.textContent = `${fmt(v)}`;
+          rSub.textContent = `Your best is ${fmt(prev!)}. Just ${fmt(gap)} away. One more try?`;
+        }
+      }
     });
   }
 </script>
 <style>
   .player { margin: 8px auto 0; }
-  .stage { position: relative; width: 100%; background: #000; border-radius: 12px; overflow: hidden; }
+  .stage { position: relative; width: 100%; background: var(--ink); border: 3px solid var(--ink); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-lg); }
   .landscape .stage { aspect-ratio: 16 / 9; }
   .portrait .stage { aspect-ratio: 9 / 16; max-height: 82vh; max-width: calc(82vh * 9 / 16); margin: 0 auto; }
-  .stage img { width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
+  .stage img { width: 100%; height: 100%; object-fit: cover; filter: saturate(1.1) brightness(0.9); }
   .stage :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .stage:fullscreen { max-width: none; max-height: none; border-radius: 0; }
-  .play { position: absolute; inset: 0; margin: auto; width: 180px; height: 56px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-size: 1.05rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); }
-  .note { font-size: 0.85rem; color: #b07a0b; margin: 8px 0 0; }
-  .tools { display: flex; gap: 12px; align-items: center; margin-top: 8px; font-size: 0.9rem; }
+  .stage:fullscreen { max-width: none; max-height: none; border-radius: 0; border: 0; }
+  .play {
+    position: absolute; inset: 0; margin: auto; width: 190px; height: 64px; cursor: pointer;
+    font: inherit; font-size: 1.5rem; font-weight: 700; color: #fff; text-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
+    border: 4px solid var(--ink); border-radius: 999px; background: linear-gradient(180deg, #ff8cc0, var(--accent) 65%);
+    box-shadow: 5px 5px 0 var(--ink); animation: pulse 1.4s ease-in-out infinite;
+  }
+  .play:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); animation: none; }
+  .tri { display: inline-block; margin-right: 4px; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+  .note { font-size: 0.85rem; font-weight: 700; color: var(--ink); background: #fff0c2; border: 2px solid var(--ink); border-radius: 12px; padding: 4px 10px; margin: 10px 0 0; }
+  .tools { display: flex; gap: 12px; align-items: center; margin-top: 10px; font-size: 0.9rem; }
   .tools[hidden] { display: none; }
-  .fs { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+  .fs { font: inherit; border: 2px solid var(--ink); background: #fff; color: var(--ink); border-radius: 999px; padding: 2px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+  .streak { font-weight: 700; }
+  .result { position: relative; overflow: hidden; display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+  .result[hidden] { display: none; }
+  .result.bump { animation: pop-in 0.45s cubic-bezier(.34,1.56,.64,1); }
+  .r-mascot { flex-shrink: 0; }
+  .is-best .r-mascot :global(.mascot) { animation: bob 0.8s ease-in-out infinite; }
+  .r-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
+  .is-best .r-title { color: var(--accent); }
+  .r-sub { margin: 2px 0 10px; color: var(--muted); font-size: 0.92rem; }
+  .r-next { font-size: 0.95rem; padding: 8px 18px; }
+  /* ベスト更新時の紙吹雪（CSSだけ） */
+  .confetti { display: none; position: absolute; inset: 0; pointer-events: none; }
+  .is-best .confetti {
+    display: block;
+    background-image:
+      radial-gradient(circle, var(--pink) 4px, transparent 5px), radial-gradient(circle, var(--yellow) 4px, transparent 5px),
+      radial-gradient(circle, var(--sky) 3px, transparent 4px), radial-gradient(circle, var(--mint) 3px, transparent 4px);
+    background-size: 60px 70px, 80px 60px, 50px 90px, 70px 50px;
+    background-position: 0 0, 20px 30px, 40px 10px, 10px 50px;
+    animation: fall 1.6s linear infinite; opacity: 0.8;
+  }
+  @keyframes fall { to { background-position: 0 70px, 20px 90px, 40px 100px, 10px 100px; } }
 </style>

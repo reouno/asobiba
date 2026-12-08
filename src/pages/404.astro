@@ -1,7 +1,16 @@
 ---
 import Base from '../layouts/Base.astro';
+import Mascot from '../components/Mascot.astro';
 ---
 <Base title="Page not found" description="The page you were looking for does not exist." noindex>
-  <h1>Page not found</h1>
-  <p><a href="/">Back to home</a></p>
+  <div class="lost panel">
+    <Mascot size={130} mood="oops" />
+    <h1>Oops! This page wandered off.</h1>
+    <p class="muted">The link may be broken, or the game moved somewhere else.</p>
+    <a class="btn" href="/">Back to the games</a>
+  </div>
 </Base>
+<style>
+  .lost { text-align: center; max-width: 520px; margin: 32px auto; }
+  .lost h1 { font-size: 1.5rem; }
+</style>

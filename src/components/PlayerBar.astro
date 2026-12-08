@@ -1,0 +1,31 @@
+---
+// 連続プレイ日数と遊んだ回数。記録がないときは「今日から始めよう」を出す
+---
+<div class="pbar panel" data-state="new">
+  <span class="chip flame"><span aria-hidden="true">🔥</span> <b class="streak">0</b> day streak</span>
+  <span class="chip plays"><span aria-hidden="true">🎮</span> <b class="count">0</b> plays</span>
+  <span class="hint">Play one game a day to keep your streak!</span>
+</div>
+<script>
+  import { load, currentStreak, today } from '../scripts/progress';
+  const s = load();
+  const el = document.querySelector<HTMLElement>('.pbar');
+  if (el && s.plays > 0) {
+    const streak = currentStreak(s);
+    el.querySelector('.streak')!.textContent = String(streak);
+    el.querySelector('.count')!.textContent = String(s.plays);
+    const hint = el.querySelector<HTMLElement>('.hint')!;
+    hint.textContent = s.lastDay && streak > 0 && s.lastDay === today()
+      ? 'Streak saved for today. Nice!'
+      : streak > 0 ? 'Play today to keep it going!' : 'Start a new streak today!';
+    el.dataset.state = 'ok';
+  }
+</script>
+<style>
+  .pbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 10px 14px; margin: 14px 0 4px; }
+  .chip { display: inline-flex; gap: 4px; align-items: center; border: 2px solid var(--ink); border-radius: 999px; padding: 1px 10px; font-size: 0.85rem; background: #fff; }
+  .flame { background: #ffe1c2; }
+  .plays { background: var(--sky-soft); }
+  .hint { font-size: 0.85rem; color: var(--muted); }
+  .pbar[data-state='new'] .plays { display: none; }
+</style>

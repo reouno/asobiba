@@ -7,7 +7,19 @@ const { games, eagerCount = 0 } = Astro.props;
 <div class="grid">
   {games.map((g, i) => <GameCard game={g} eager={i < eagerCount} />)}
 </div>
+<script>
+  // 自分のベスト記録をカードに出す（記録はブラウザ内だけ）
+  import { load, formatScore } from '../scripts/progress';
+  const best = load().best;
+  for (const el of document.querySelectorAll<HTMLElement>('.card[data-slug]')) {
+    const v = best[el.dataset.slug!];
+    const out = el.querySelector<HTMLElement>('.best');
+    if (v === undefined || !out) continue;
+    out.textContent = `★ ${formatScore(v, el.dataset.unit ?? '', Number(el.dataset.decimals ?? 0))}`;
+    out.hidden = false;
+  }
+</script>
 <style>
-  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
-  @media (min-width: 720px) { .grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  @media (min-width: 720px) { .grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
 </style>

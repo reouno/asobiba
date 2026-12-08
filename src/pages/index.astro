@@ -2,10 +2,13 @@
 import Base from '../layouts/Base.astro';
 import GameGrid from '../components/GameGrid.astro';
 import AdSlot from '../components/AdSlot.astro';
+import Mascot from '../components/Mascot.astro';
+import PlayerBar from '../components/PlayerBar.astro';
 import { getGames, gamePath, absolute } from '../lib/games';
 import { SITE, CATEGORIES, type CategoryKey } from '../site.config';
 
 const games = await getGames();
+const top = games[0];
 const byCat = (Object.keys(CATEGORIES) as CategoryKey[])
   .map((key) => ({ key, ...CATEGORIES[key], games: games.filter((g) => g.data.category === key) }))
   .filter((c) => c.games.length > 0);
@@ -21,19 +24,59 @@ const jsonLd = [
 ];
 ---
 <Base title={SITE.name} description={SITE.description} jsonLd={jsonLd}>
-  <h1>Free Browser Games</h1>
-  <p class="muted lead">No downloads. Just open and play.</p>
+  <section class="hero">
+    <div class="burst" aria-hidden="true"></div>
+    <div class="copy">
+      <p class="kicker">No downloads · No sign-up</p>
+      <h1>Free Browser Games<br /><span class="hl">Tap. Play. One more round!</span></h1>
+      {top && <a class="btn" href={gamePath(top.id)}>▶ Play {top.data.title}</a>}
+    </div>
+    <div class="hero-mascot">
+      <span class="bubble">Let's play!</span>
+      <Mascot size={150} mood="happy" label="Kira, the Asobiba mascot" />
+    </div>
+  </section>
 
-  <h2>New &amp; Featured</h2>
+  <PlayerBar />
+
+  <h2><span class="tag-title">✨ New &amp; Featured</span></h2>
   <GameGrid games={games} eagerCount={4} />
 
   <AdSlot slot="" minHeight={120} />
 
   {byCat.map((c) => (
     <section>
-      <h2><a href={`/category/${c.key}/`}>{c.label}</a></h2>
+      <h2><span class="tag-title"><a href={`/category/${c.key}/`}>{c.label}</a></span></h2>
       <GameGrid games={c.games} />
     </section>
   ))}
 </Base>
-<style>.lead { margin-top: -6px; }</style>
+<style>
+  .hero {
+    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 6px; padding: 22px 18px; border: 3px solid var(--ink); border-radius: 24px; box-shadow: var(--shadow-lg);
+    background: linear-gradient(160deg, #ffe3f0 0%, #ffd6e8 40%, #c9efff 100%);
+  }
+  /* 集中線っぽい放射の背景 */
+  .burst {
+    position: absolute; inset: -60%; z-index: 0; opacity: 0.55;
+    background: repeating-conic-gradient(from 0deg at 78% 50%, #fff 0deg 7deg, transparent 7deg 18deg);
+    animation: spin 40s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .copy, .hero-mascot { position: relative; z-index: 1; }
+  .kicker { display: inline-block; margin: 0 0 6px; font-size: 0.8rem; background: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 0 10px; }
+  h1 { font-size: clamp(1.6rem, 5vw, 2.5rem); margin: 4px 0 14px; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--pink); }
+  .hl { display: inline-block; margin-top: 4px; font-size: 0.62em; color: var(--yellow); text-shadow: 3px 3px 0 var(--ink); }
+  .hero-mascot { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+  .hero-mascot :global(.mascot) { animation: bob 2.4s ease-in-out infinite; filter: drop-shadow(4px 6px 0 rgb(43 35 80 / 0.25)); }
+  .bubble {
+    position: relative; background: #fff; border: 3px solid var(--ink); border-radius: 16px; padding: 2px 12px; font-weight: 700;
+    margin-bottom: 4px; animation: pop-in 0.5s 0.3s both;
+  }
+  .bubble::after { content: ''; position: absolute; left: 50%; bottom: -10px; margin-left: -8px; border: 8px solid transparent; border-top-color: var(--ink); border-bottom: 0; }
+  @media (max-width: 560px) {
+    .hero { flex-direction: column-reverse; text-align: center; padding: 14px 14px 20px; }
+    .hero-mascot :global(.mascot) { width: 110px; height: 110px; }
+  }
+</style>

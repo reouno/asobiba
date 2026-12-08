@@ -46,3 +46,12 @@ export function videoGameJsonLd(game: Game, site: URL | undefined) {
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', availability: 'https://schema.org/InStock' },
   };
 }
+
+export function thumbPath(game: Game): string {
+  return game.data.thumb ?? `/thumbs/${game.id}.svg`;
+}
+
+/** 公開から14日以内なら NEW を付ける（ビルド時点で判定） */
+export function isNew(game: Game, now = new Date()): boolean {
+  return now.getTime() - game.data.publishedAt.getTime() < 14 * 86400_000;
+}
