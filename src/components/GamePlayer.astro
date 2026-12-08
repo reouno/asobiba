@@ -1,0 +1,75 @@
+---
+import { PLAY_ORIGIN, playUrl } from '../site.config';
+interface Props {
+  slug: string;
+  title: string;
+  orientation: 'portrait' | 'landscape';
+  pcOnly: boolean;
+}
+const { slug, title, orientation, pcOnly } = Astro.props;
+const src = playUrl(slug);
+// 本番は別オリジンなので allow-same-origin を付けてもポータル側には触れない
+const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
+---
+<section class:list={['player', orientation]} data-src={src} data-title={title} data-sandbox={sandbox} data-play-origin={PLAY_ORIGIN}>
+  <div class="stage">
+    <img src={`/thumbs/${slug}.svg`} alt="" width="640" height="360" fetchpriority="high" />
+    <button type="button" class="play">▶ プレイする</button>
+  </div>
+  {pcOnly && <p class="note">このゲームはPCのキーボード操作向け。スマホでは遊びにくい。</p>}
+  <div class="tools" hidden>
+    <button type="button" class="fs">全画面</button>
+    <span class="result" aria-live="polite"></span>
+  </div>
+</section>
+<script>
+  // ゲーム本体（iframe）は「プレイする」を押すまで一切読み込まない
+  type PortalMsg = { source: 'portal-sdk'; type: string; value?: number; stage?: number };
+
+  for (const el of document.querySelectorAll<HTMLElement>('.player')) {
+    const stage = el.querySelector<HTMLElement>('.stage')!;
+    const tools = el.querySelector<HTMLElement>('.tools')!;
+    const result = el.querySelector<HTMLElement>('.result')!;
+    const btn = el.querySelector<HTMLButtonElement>('.play')!;
+    let frame: HTMLIFrameElement | null = null;
+
+    btn.addEventListener('click', () => {
+      frame = document.createElement('iframe');
+      frame.src = el.dataset.src!;
+      frame.title = el.dataset.title!;
+      frame.setAttribute('sandbox', el.dataset.sandbox!);
+      frame.allow = 'fullscreen; autoplay; gamepad';
+      stage.replaceChildren(frame);
+      tools.hidden = false;
+      frame.focus();
+    });
+
+    el.querySelector('.fs')!.addEventListener('click', () => {
+      if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+    });
+
+    const expected = el.dataset.playOrigin || location.origin;
+    window.addEventListener('message', (e: MessageEvent<PortalMsg>) => {
+      if (!frame || e.source !== frame.contentWindow || e.origin !== expected) return;
+      const msg = e.data;
+      if (!msg || msg.source !== 'portal-sdk') return;
+      // 初期版は表示だけ。将来ここでポイント付与APIを呼ぶ（サーバー側で検証）
+      if (msg.type === 'score' && typeof msg.value === 'number') result.textContent = `スコア: ${msg.value}`;
+      if (msg.type === 'complete') result.textContent = 'クリア！';
+    });
+  }
+</script>
+<style>
+  .player { margin: 8px auto 0; }
+  .stage { position: relative; width: 100%; background: #000; border-radius: 12px; overflow: hidden; }
+  .landscape .stage { aspect-ratio: 16 / 9; }
+  .portrait .stage { aspect-ratio: 9 / 16; max-height: 82vh; max-width: calc(82vh * 9 / 16); margin: 0 auto; }
+  .stage img { width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
+  .stage :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .stage:fullscreen { max-width: none; max-height: none; border-radius: 0; }
+  .play { position: absolute; inset: 0; margin: auto; width: 180px; height: 56px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-size: 1.05rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); }
+  .note { font-size: 0.85rem; color: #b07a0b; margin: 8px 0 0; }
+  .tools { display: flex; gap: 12px; align-items: center; margin-top: 8px; font-size: 0.9rem; }
+  .tools[hidden] { display: none; }
+  .fs { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+</style>

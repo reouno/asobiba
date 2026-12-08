@@ -1,0 +1,20 @@
+---
+import { ADSENSE_CLIENT } from '../site.config';
+// AdSense 本体は初回表示を遅くしないよう、操作があったとき or 数秒後に読み込む
+---
+{ADSENSE_CLIENT && (
+  <script is:inline define:vars={{ client: ADSENSE_CLIENT }}>
+    (function () {
+      var loaded = false;
+      function load() {
+        if (loaded) return; loaded = true;
+        var s = document.createElement('script');
+        s.async = true; s.crossOrigin = 'anonymous';
+        s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + client;
+        document.head.appendChild(s);
+      }
+      ['scroll', 'pointerdown', 'keydown'].forEach(function (e) { addEventListener(e, load, { once: true, passive: true }); });
+      setTimeout(load, 3500);
+    })();
+  </script>
+)}

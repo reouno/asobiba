@@ -1,0 +1,26 @@
+{
+  "name": "game-portal",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "sync:games": "node scripts/sync-games.mjs",
+    "dev": "node scripts/sync-games.mjs --dev && astro dev",
+    "build": "astro check && astro build && node scripts/sync-games.mjs",
+    "check": "astro check",
+    "preview:portal": "wrangler dev -c wrangler.jsonc",
+    "preview:play": "wrangler dev -c wrangler.play.jsonc --port 8788",
+    "deploy:portal": "wrangler deploy -c wrangler.jsonc",
+    "deploy:play": "wrangler deploy -c wrangler.play.jsonc"
+  },
+  "dependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@astrojs/sitemap": "^3.7.7",
+    "astro": "^7.4.14",
+    "typescript": "^6.0.3"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6",
+    "wrangler": "^4.172.0"
+  }
+}

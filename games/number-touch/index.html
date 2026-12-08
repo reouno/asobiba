@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>ナンバータッチ25</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2a6fdb; color: #fff; font-family: system-ui, -apple-system, sans-serif; -webkit-user-select: none; user-select: none; touch-action: manipulation; overflow: hidden; }
+  #app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px; box-sizing: border-box; }
+  #hud { display: flex; gap: 24px; font-size: 18px; font-variant-numeric: tabular-nums; }
+  #grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(92vw, 60vh); aspect-ratio: 1; }
+  #grid button { border: 0; border-radius: 10px; background: #fff; color: #14365e; font-size: clamp(16px, 5vmin, 30px); font-weight: 700; cursor: pointer; }
+  #grid button.done { background: rgba(255,255,255,0.18); color: rgba(255,255,255,0.4); }
+  #grid button.miss { animation: shake .2s; background: #ff6b6b; }
+  @keyframes shake { 50% { transform: translateX(4px); } }
+  #start { border: 0; border-radius: 999px; padding: 14px 36px; font-size: 20px; font-weight: 700; background: #ffd166; color: #14365e; cursor: pointer; }
+  #msg { min-height: 1.5em; font-size: 16px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud"><span>次: <b id="next">1</b></span><span>タイム: <b id="time">0.00</b></span><span>ベスト: <b id="best">-</b></span></div>
+  <div id="grid"></div>
+  <div id="msg">1から25まで順番にタッチ</div>
+  <button id="start">スタート</button>
+</div>
+<script src="../_sdk/portal-sdk.js"></script>
+<script>
+(function () {
+  var grid = document.getElementById('grid'), nextEl = document.getElementById('next'), timeEl = document.getElementById('time');
+  var bestEl = document.getElementById('best'), msg = document.getElementById('msg'), startBtn = document.getElementById('start');
+  var KEY = 'number-touch:best', next = 1, t0 = 0, penalty = 0, raf = 0, playing = false;
+  function readBest() { try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; } }
+  function writeBest(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
+  function showBest() { var b = readBest(); bestEl.textContent = b ? b.toFixed(2) : '-'; }
+  function elapsed() { return (performance.now() - t0) / 1000 + penalty; }
+  function tick() { timeEl.textContent = elapsed().toFixed(2); raf = requestAnimationFrame(tick); }
+  function build() {
+    var nums = []; for (var i = 1; i <= 25; i++) nums.push(i);
+    for (var j = nums.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var tmp = nums[j]; nums[j] = nums[k]; nums[k] = tmp; }
+    grid.innerHTML = '';
+    nums.forEach(function (n) {
+      var b = document.createElement('button'); b.textContent = n; b.dataset.n = n;
+      b.addEventListener('pointerdown', function () { hit(b); });
+      grid.appendChild(b);
+    });
+  }
+  function hit(b) {
+    if (!playing || b.classList.contains('done')) return;
+    if (Number(b.dataset.n) === next) {
+      b.classList.add('done'); next++;
+      nextEl.textContent = next <= 25 ? next : '-';
+      if (next > 25) finish();
+    } else {
+      penalty += 0.5; b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss');
+    }
+  }
+  function start() {
+    build(); next = 1; penalty = 0; nextEl.textContent = '1'; playing = true;
+    startBtn.style.visibility = 'hidden'; msg.textContent = '';
+    t0 = performance.now(); cancelAnimationFrame(raf); tick();
+  }
+  function finish() {
+    playing = false; cancelAnimationFrame(raf);
+    var t = Math.round(elapsed() * 100) / 100; timeEl.textContent = t.toFixed(2);
+    var best = readBest(), isBest = !best || t < best;
+    if (isBest) writeBest(t);
+    showBest();
+    msg.textContent = (isBest ? 'ベスト更新！ ' : '') + t.toFixed(2) + '秒';
+    startBtn.textContent = 'もう一回'; startBtn.style.visibility = 'visible';
+    Portal.reportScore(t); Portal.complete();
+  }
+  startBtn.addEventListener('click', start);
+  build(); showBest(); Portal.ready();
+})();
+</script>
+</body>
+</html>

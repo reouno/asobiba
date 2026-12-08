@@ -1,0 +1,88 @@
+---
+import { SITE } from '../site.config';
+import AdScript from '../components/AdScript.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  /** OGP 画像のパス（サイト内） */
+  image?: string;
+  type?: 'website' | 'article';
+  jsonLd?: object[];
+  noindex?: boolean;
+}
+const { title, description, image = '/og/default.png', type = 'website', jsonLd = [], noindex = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).toString();
+const ogImage = new URL(image, Astro.site).toString();
+const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
+---
+<!doctype html>
+<html lang={SITE.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <meta name="theme-color" content={SITE.themeColor} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:locale" content={SITE.locale} />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {jsonLd.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
+    <AdScript />
+  </head>
+  <body>
+    <header class="site-header">
+      <a href="/" class="logo">{SITE.name}</a>
+      <nav aria-label="カテゴリ">
+        <a href="/category/puzzle/">パズル</a>
+        <a href="/category/action/">アクション</a>
+      </nav>
+    </header>
+    <main><slot /></main>
+    <footer class="site-footer">
+      <nav aria-label="サイト情報">
+        <a href="/about/">このサイトについて</a>
+        <a href="/privacy/">プライバシーポリシー</a>
+        <a href="/terms/">利用規約</a>
+      </nav>
+      <p>© {new Date().getFullYear()} {SITE.name}</p>
+    </footer>
+  </body>
+</html>
+<style is:global>
+  :root {
+    --fg: #1d2330;
+    --muted: #5b6475;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --line: #e3e6eb;
+    --accent: #1f6feb;
+    color-scheme: light dark;
+    font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e8ebf0; --muted: #9aa3b2; --bg: #14171c; --card: #1d2128; --line: #2c323c; --accent: #5b9bff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%; }
+  a { color: var(--accent); }
+  main { max-width: 1080px; margin: 0 auto; padding: 16px; min-height: 70vh; }
+  h1 { font-size: 1.5rem; line-height: 1.4; margin: 8px 0 12px; }
+  h2 { font-size: 1.15rem; margin: 28px 0 10px; }
+  .site-header { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+  .site-header nav { display: flex; gap: 14px; font-size: 0.9rem; }
+  .site-header a { text-decoration: none; }
+  .logo { font-weight: 700; color: var(--fg) !important; }
+  .site-footer { border-top: 1px solid var(--line); padding: 20px 16px 32px; text-align: center; font-size: 0.85rem; color: var(--muted); }
+  .site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; }
+  .muted { color: var(--muted); }
+</style>

@@ -1,0 +1,13 @@
+---
+import type { Game } from '../lib/games';
+import GameCard from './GameCard.astro';
+interface Props { games: Game[]; eagerCount?: number }
+const { games, eagerCount = 0 } = Astro.props;
+---
+<div class="grid">
+  {games.map((g, i) => <GameCard game={g} eager={i < eagerCount} />)}
+</div>
+<style>
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  @media (min-width: 720px) { .grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
+</style>

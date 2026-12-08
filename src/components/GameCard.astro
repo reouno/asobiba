@@ -1,0 +1,24 @@
+---
+import type { Game } from '../lib/games';
+import { gamePath } from '../lib/games';
+import { CATEGORIES } from '../site.config';
+import DeviceBadge from './DeviceBadge.astro';
+interface Props { game: Game; eager?: boolean }
+const { game, eager = false } = Astro.props;
+---
+<article class="card">
+  <a href={gamePath(game.id)}>
+    <img src={`/thumbs/${game.id}.svg`} alt="" width="320" height="180" loading={eager ? 'eager' : 'lazy'} decoding="async" />
+    <h3>{game.data.title}</h3>
+  </a>
+  <p class="desc">{game.data.description}</p>
+  <p class="meta"><DeviceBadge devices={game.data.devices} /> <span>{CATEGORIES[game.data.category].label}</span> <span>無料</span></p>
+</article>
+<style>
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card a { text-decoration: none; color: inherit; display: block; }
+  img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--line); }
+  h3 { font-size: 1rem; margin: 10px 12px 4px; }
+  .desc { font-size: 0.85rem; color: var(--muted); margin: 0 12px 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta { display: flex; gap: 8px; align-items: center; font-size: 0.75rem; color: var(--muted); margin: 0 12px 12px; }
+</style>

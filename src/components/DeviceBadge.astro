@@ -1,0 +1,11 @@
+---
+import { deviceLabel } from '../lib/games';
+interface Props { devices: readonly ('mobile' | 'pc')[] }
+const { devices } = Astro.props;
+const both = devices.length > 1;
+---
+<span class:list={['badge', { only: !both }]}>{deviceLabel(devices)}</span>
+<style>
+  .badge { display: inline-block; font-size: 0.72rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .only { border-color: #d29922; color: #b07a0b; }
+</style>

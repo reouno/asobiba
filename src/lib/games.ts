@@ -1,0 +1,48 @@
+import { getCollection, type CollectionEntry } from 'astro:content';
+import { SITE } from '../site.config';
+
+export type Game = CollectionEntry<'games'>;
+
+export async function getGames(): Promise<Game[]> {
+  const all = await getCollection('games');
+  return all.sort(
+    (a, b) => b.data.weight - a.data.weight || b.data.publishedAt.getTime() - a.data.publishedAt.getTime(),
+  );
+}
+
+export function deviceLabel(devices: readonly ('mobile' | 'pc')[]): string {
+  const m = devices.includes('mobile');
+  const p = devices.includes('pc');
+  if (m && p) return 'スマホ・PC対応';
+  return m ? 'スマホ向け' : 'PC向け';
+}
+
+export function gamePath(slug: string): string {
+  return `/games/${slug}/`;
+}
+
+export function absolute(path: string, site: URL | undefined): string {
+  return new URL(path, site ?? 'https://example.com').toString();
+}
+
+export function videoGameJsonLd(game: Game, site: URL | undefined) {
+  const url = absolute(gamePath(game.id), site);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'VideoGame',
+    name: game.data.title,
+    description: game.data.description,
+    url,
+    image: absolute(`/og/${game.id}.png`, site),
+    genre: game.data.tags,
+    inLanguage: SITE.lang,
+    gamePlatform: game.data.devices.map((d) => (d === 'mobile' ? 'スマートフォンのWebブラウザ' : 'PCのWebブラウザ')),
+    applicationCategory: 'Game',
+    operatingSystem: 'Any (Web browser)',
+    playMode: 'SinglePlayer',
+    datePublished: game.data.publishedAt.toISOString().slice(0, 10),
+    ...(game.data.updatedAt ? { dateModified: game.data.updatedAt.toISOString().slice(0, 10) } : {}),
+    author: { '@type': 'Organization', name: SITE.name },
+    offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY', availability: 'https://schema.org/InStock' },
+  };
+}

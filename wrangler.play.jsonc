@@ -1,0 +1,10 @@
+// ゲーム本体の配信用（ポータルとは別オリジン）。play.<ドメイン> に割り当てる想定
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "game-portal-play",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist/play",
+    "not_found_handling": "404-page"
+  }
+}

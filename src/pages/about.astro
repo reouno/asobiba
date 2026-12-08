@@ -1,0 +1,12 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE } from '../site.config';
+---
+<Base title="このサイトについて" description={`${SITE.name}の紹介。ブラウザだけで遊べる無料ゲームを集めている。`}>
+  <h1>このサイトについて</h1>
+  <p>{SITE.name}は、インストールなしでブラウザから遊べる無料ゲームを集めたサイト。ゲームはすべて無料で、会員登録もいらない。</p>
+  <h2>対応環境</h2>
+  <p>最新版の Chrome、Safari、Edge、Firefox で動作を確認している。ゲームごとに「スマホ向け」「PC向け」「スマホ・PC対応」の表示がある。</p>
+  <h2>運営者</h2>
+  <p>（運営者名・連絡先をここに書く）</p>
+</Base>

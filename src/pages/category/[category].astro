@@ -1,0 +1,28 @@
+---
+import Base from '../../layouts/Base.astro';
+import GameGrid from '../../components/GameGrid.astro';
+import { getGames, absolute, gamePath } from '../../lib/games';
+import { CATEGORIES, type CategoryKey } from '../../site.config';
+
+export async function getStaticPaths() {
+  const games = await getGames();
+  return (Object.keys(CATEGORIES) as CategoryKey[]).map((key) => ({
+    params: { category: key },
+    props: { key, games: games.filter((g) => g.data.category === key) },
+  }));
+}
+const { key, games } = Astro.props;
+const cat = CATEGORIES[key as CategoryKey];
+const jsonLd = [{
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: `${cat.label}の無料ブラウザゲーム`,
+  url: absolute(`/category/${key}/`, Astro.site),
+  hasPart: games.map((g) => ({ '@type': 'VideoGame', name: g.data.title, url: absolute(gamePath(g.id), Astro.site) })),
+}];
+---
+<Base title={`${cat.label}の無料ブラウザゲーム`} description={`${cat.description}インストール不要で遊べる${cat.label}ゲームの一覧。`} jsonLd={jsonLd} noindex={games.length === 0}>
+  <h1>{cat.label}</h1>
+  <p class="muted">{cat.description}</p>
+  {games.length ? <GameGrid games={games} eagerCount={4} /> : <p>まだゲームがない。</p>}
+</Base>

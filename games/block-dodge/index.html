@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ブロックよけ</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1f2e; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; object-fit: contain; outline: none; }
+</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360" tabindex="0"></canvas>
+<script src="../_sdk/portal-sdk.js"></script>
+<script>
+(function () {
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var W = 640, H = 360, KEY = 'block-dodge:best';
+  var player, blocks, left, right, state = 'title', t, last, spawnAcc, best = 0, score = 0;
+  try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+  var COLORS = ['#ff6b6b', '#ffd166', '#06d6a0'];
+  function reset() { player = { x: W / 2 - 30, y: H - 34, w: 60, h: 16 }; blocks = []; t = 0; spawnAcc = 0; score = 0; }
+  function start() { reset(); state = 'play'; last = performance.now(); }
+  function key(e, down) {
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { left = down; e.preventDefault(); }
+    if (k === 'ArrowRight' || k === 'd' || k === 'D') { right = down; e.preventDefault(); }
+    if (down && (k === ' ' || k === 'Enter') && state !== 'play') { e.preventDefault(); start(); }
+  }
+  addEventListener('keydown', function (e) { key(e, true); });
+  addEventListener('keyup', function (e) { key(e, false); });
+  cv.addEventListener('pointerdown', function () { cv.focus(); if (state !== 'play') start(); });
+  function update(dt) {
+    t += dt; score = t;
+    var speed = 320;
+    if (left) player.x -= speed * dt;
+    if (right) player.x += speed * dt;
+    player.x = Math.max(0, Math.min(W - player.w, player.x));
+    var level = 1 + t / 12;
+    spawnAcc += dt * (1.6 + level * 0.9);
+    while (spawnAcc >= 1) {
+      spawnAcc -= 1;
+      var w = 40 + Math.random() * 80;
+      blocks.push({ x: Math.random() * (W - w), y: -20, w: w, h: 18, v: 110 + level * 45 + Math.random() * 60, c: COLORS[(Math.random() * 3) | 0] });
+    }
+    for (var i = blocks.length - 1; i >= 0; i--) {
+      var b = blocks[i]; b.y += b.v * dt;
+      if (b.y > H) { blocks.splice(i, 1); continue; }
+      if (b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y) return over();
+    }
+  }
+  function over() {
+    state = 'over';
+    var s = Math.round(score * 10) / 10;
+    if (s > best) { best = s; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
+    Portal.reportScore(s);
+  }
+  function text(s, y, size, color) { ctx.fillStyle = color || '#fff'; ctx.font = 'bold ' + size + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s, W / 2, y); }
+  function draw() {
+    ctx.fillStyle = '#1b1f2e'; ctx.fillRect(0, 0, W, H);
+    if (blocks) blocks.forEach(function (b) { ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, b.w, b.h); });
+    if (player) { ctx.fillStyle = '#4cc9f0'; ctx.fillRect(player.x, player.y, player.w, player.h); }
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '16px system-ui, sans-serif';
+    ctx.fillText('タイム ' + score.toFixed(1) + '秒   ベスト ' + best.toFixed(1) + '秒', 12, 24);
+    if (state === 'title') { text('ブロックよけ', 150, 40); text('← → で移動  ・  スペース or クリックでスタート', 200, 18, '#cfd6e4'); }
+    if (state === 'over') { text('ゲームオーバー', 150, 36, '#ff6b6b'); text(score.toFixed(1) + '秒 生き残った', 195, 22); text('スペース or クリックでもう一回', 235, 16, '#cfd6e4'); }
+  }
+  function loop(now) {
+    if (state === 'play') { var dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); }
+    draw(); requestAnimationFrame(loop);
+  }
+  reset(); requestAnimationFrame(loop); Portal.ready();
+})();
+</script>
+</body>
+</html>
