@@ -1,7 +1,7 @@
 // ポータル本体（静的サイト）。名前・ドメインは公開時に決める
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "game-portal",
+  "name": "asobiba",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist/portal",
