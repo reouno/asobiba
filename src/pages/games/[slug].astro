@@ -25,17 +25,17 @@ const jsonLd = [
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'トップ', item: absolute('/', Astro.site) },
+      { '@type': 'ListItem', position: 1, name: 'Home', item: absolute('/', Astro.site) },
       { '@type': 'ListItem', position: 2, name: cat.label, item: absolute(`/category/${game.data.category}/`, Astro.site) },
       { '@type': 'ListItem', position: 3, name: game.data.title, item: absolute(gamePath(game.id), Astro.site) },
     ],
   },
 ];
 ---
-<Base title={`${game.data.title}（無料ブラウザゲーム）`} description={game.data.description} image={`/og/${game.id}.png`} type="article" jsonLd={jsonLd}>
-  <nav class="crumbs" aria-label="パンくず"><a href="/">トップ</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
+<Base title={`${game.data.title} - Play Free Online`} description={game.data.description} image={`/og/${game.id}.png`} type="article" jsonLd={jsonLd}>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
   <h1>{game.data.title}</h1>
-  <p class="meta"><DeviceBadge devices={game.data.devices} /> 無料 ・ 操作: {game.data.controls}</p>
+  <p class="meta"><DeviceBadge devices={game.data.devices} /> Free · Controls: {game.data.controls}</p>
 
   <GamePlayer slug={game.id} title={game.data.title} orientation={game.data.orientation} pcOnly={pcOnly} />
 
@@ -47,7 +47,7 @@ const jsonLd = [
 
   {related.length > 0 && (
     <section>
-      <h2>ほかのゲーム</h2>
+      <h2>More Games</h2>
       <GameGrid games={related} />
     </section>
   )}

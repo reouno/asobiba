@@ -14,11 +14,11 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
 <section class:list={['player', orientation]} data-src={src} data-title={title} data-sandbox={sandbox} data-play-origin={PLAY_ORIGIN}>
   <div class="stage">
     <img src={`/thumbs/${slug}.svg`} alt="" width="640" height="360" fetchpriority="high" />
-    <button type="button" class="play">▶ プレイする</button>
+    <button type="button" class="play">▶ Play</button>
   </div>
-  {pcOnly && <p class="note">このゲームはPCのキーボード操作向け。スマホでは遊びにくい。</p>}
+  {pcOnly && <p class="note">This game needs a keyboard. Play it on a PC for the best experience.</p>}
   <div class="tools" hidden>
-    <button type="button" class="fs">全画面</button>
+    <button type="button" class="fs">Fullscreen</button>
     <span class="result" aria-live="polite"></span>
   </div>
 </section>
@@ -54,8 +54,8 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       const msg = e.data;
       if (!msg || msg.source !== 'portal-sdk') return;
       // 初期版は表示だけ。将来ここでポイント付与APIを呼ぶ（サーバー側で検証）
-      if (msg.type === 'score' && typeof msg.value === 'number') result.textContent = `スコア: ${msg.value}`;
-      if (msg.type === 'complete') result.textContent = 'クリア！';
+      if (msg.type === 'score' && typeof msg.value === 'number') result.textContent = `Score: ${msg.value}`;
+      if (msg.type === 'complete') result.textContent = 'Cleared!';
     });
   }
 </script>

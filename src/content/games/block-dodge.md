@@ -1,26 +1,26 @@
 ---
-title: ブロックよけ
-description: 上から落ちてくるブロックを左右に動いてよけ続けるアクション。時間がたつほど速く、多くなる。キーボードの矢印キーで遊ぶPC向けゲーム。
+title: Block Dodge
+description: Move left and right to dodge the falling blocks. They get faster and more crowded the longer you survive. A keyboard game for PC.
 category: action
-tags: [アクション, よけゲー, エンドレス]
+tags: [Action, Dodge, Endless]
 devices: [pc]
 orientation: landscape
-controls: ← → キー（A / D キーでも可）
+controls: ← → arrow keys (or A / D)
 publishedAt: 2026-12-08
 weight: 5
 ---
 
-## 遊び方
+## How to play
 
-画面下の自機を ← → キーで左右に動かし、上から落ちてくるブロックをよける。ブロックに当たったらゲームオーバー。生き残った時間がそのままスコアになる。
+Move your block at the bottom of the screen with the ← → keys and avoid the blocks falling from above. One hit and the game is over. Your score is how long you survive.
 
-スペースキーでスタート・リスタートできる。
+Press Space to start or restart.
 
-## コツ
+## Tips
 
-- 自機は画面の端に寄りすぎないほうがよけやすい
-- ブロックが増えてきたら、すき間を先に見つけてそこへ移動しておく
+- Stay away from the edges so you always have room to move
+- When the screen gets crowded, find the next gap early and move there before the blocks arrive
 
-## スマホについて
+## On mobile
 
-キーボード操作が前提なので、スマホではうまく遊べない。PCでプレイしてほしい。
+This game needs a keyboard, so it does not play well on phones. Try it on a PC.

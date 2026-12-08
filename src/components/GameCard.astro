@@ -12,7 +12,7 @@ const { game, eager = false } = Astro.props;
     <h3>{game.data.title}</h3>
   </a>
   <p class="desc">{game.data.description}</p>
-  <p class="meta"><DeviceBadge devices={game.data.devices} /> <span>{CATEGORIES[game.data.category].label}</span> <span>無料</span></p>
+  <p class="meta"><DeviceBadge devices={game.data.devices} /> <span>{CATEGORIES[game.data.category].label}</span> <span>Free</span></p>
 </article>
 <style>
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }

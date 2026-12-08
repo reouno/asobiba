@@ -6,8 +6,8 @@ const games = defineCollection({
   loader: glob({ pattern: '*.md', base: './src/content/games' }),
   schema: z.object({
     title: z.string(),
-    /** 一覧・meta description 用。80〜120字目安 */
-    description: z.string().max(140),
+    /** 一覧・meta description 用。英語で 160 文字以内 */
+    description: z.string().max(160),
     category: z.enum(['puzzle', 'action']),
     tags: z.array(z.string()).default([]),
     /** 対応デバイス。片方だけなら「スマホ向け」「PC向け」と表示する */
@@ -18,7 +18,7 @@ const games = defineCollection({
     /** 将来の有料ゲーム用。初期版は free のみ */
     price: z.literal('free').default('free'),
     /** 将来のユーザー投稿用。初期版は運営のみ */
-    author: z.object({ type: z.enum(['official', 'user']), name: z.string() }).default({ type: 'official', name: '運営' }),
+    author: z.object({ type: z.enum(['official', 'user']), name: z.string() }).default({ type: 'official', name: 'Asobiba' }),
     publishedAt: z.coerce.date(),
     updatedAt: z.coerce.date().optional(),
     /** 並び順。大きいほど上 */

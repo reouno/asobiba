@@ -11,13 +11,13 @@ const show = Boolean(ADSENSE_CLIENT) && slot !== '';
 const dev = import.meta.env.DEV;
 ---
 {show ? (
-  <aside class="ad" aria-label="広告" style={`min-height:${minHeight}px`}>
-    <span class="ad-label">広告</span>
+  <aside class="ad" aria-label="Advertisement" style={`min-height:${minHeight}px`}>
+    <span class="ad-label">Advertisement</span>
     <ins class="adsbygoogle" style="display:block" data-ad-client={ADSENSE_CLIENT} data-ad-slot={slot} data-ad-format="auto" data-full-width-responsive="true"></ins>
     <script is:inline>(window.adsbygoogle = window.adsbygoogle || []).push({});</script>
   </aside>
 ) : dev ? (
-  <aside class="ad placeholder" style={`min-height:${minHeight}px`}>広告枠（{slot || '未設定'}）</aside>
+  <aside class="ad placeholder" style={`min-height:${minHeight}px`}>Ad slot ({slot || 'unset'})</aside>
 ) : null}
 <style>
   .ad { margin: 24px 0; text-align: center; }

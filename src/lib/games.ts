@@ -13,8 +13,8 @@ export async function getGames(): Promise<Game[]> {
 export function deviceLabel(devices: readonly ('mobile' | 'pc')[]): string {
   const m = devices.includes('mobile');
   const p = devices.includes('pc');
-  if (m && p) return 'スマホ・PC対応';
-  return m ? 'スマホ向け' : 'PC向け';
+  if (m && p) return 'Mobile & PC';
+  return m ? 'Mobile' : 'PC (keyboard)';
 }
 
 export function gamePath(slug: string): string {
@@ -36,13 +36,13 @@ export function videoGameJsonLd(game: Game, site: URL | undefined) {
     image: absolute(`/og/${game.id}.png`, site),
     genre: game.data.tags,
     inLanguage: SITE.lang,
-    gamePlatform: game.data.devices.map((d) => (d === 'mobile' ? 'スマートフォンのWebブラウザ' : 'PCのWebブラウザ')),
+    gamePlatform: game.data.devices.map((d) => (d === 'mobile' ? 'Mobile web browser' : 'Desktop web browser')),
     applicationCategory: 'Game',
     operatingSystem: 'Any (Web browser)',
     playMode: 'SinglePlayer',
     datePublished: game.data.publishedAt.toISOString().slice(0, 10),
     ...(game.data.updatedAt ? { dateModified: game.data.updatedAt.toISOString().slice(0, 10) } : {}),
     author: { '@type': 'Organization', name: SITE.name },
-    offers: { '@type': 'Offer', price: 0, priceCurrency: 'JPY', availability: 'https://schema.org/InStock' },
+    offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', availability: 'https://schema.org/InStock' },
   };
 }

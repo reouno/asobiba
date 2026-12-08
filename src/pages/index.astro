@@ -15,16 +15,16 @@ const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    name: '無料ブラウザゲーム一覧',
+    name: 'Free browser games',
     itemListElement: games.map((g, i) => ({ '@type': 'ListItem', position: i + 1, url: absolute(gamePath(g.id), Astro.site), name: g.data.title })),
   },
 ];
 ---
 <Base title={SITE.name} description={SITE.description} jsonLd={jsonLd}>
-  <h1>無料ブラウザゲーム</h1>
-  <p class="muted lead">インストール不要。開いてすぐ遊べる。</p>
+  <h1>Free Browser Games</h1>
+  <p class="muted lead">No downloads. Just open and play.</p>
 
-  <h2>新着・おすすめ</h2>
+  <h2>New &amp; Featured</h2>
   <GameGrid games={games} eagerCount={4} />
 
   <AdSlot slot="" minHeight={120} />

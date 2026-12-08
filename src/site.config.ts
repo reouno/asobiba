@@ -1,10 +1,11 @@
 export const SITE = {
-  name: 'ブラウザゲーム広場（仮）',
-  shortName: 'ゲーム広場',
+  // サイト名は仮。公開前に確定する
+  name: 'Asobiba',
+  shortName: 'Asobiba',
   description:
-    'インストール不要、ブラウザですぐ遊べる無料ゲームを集めたサイト。スマホでもPCでも、ページを開けばすぐプレイできる。',
-  lang: 'ja',
-  locale: 'ja_JP',
+    'Free browser games you can play instantly. No downloads, no sign-up. Open a game on your phone or PC and start playing.',
+  lang: 'en',
+  locale: 'en_US',
   themeColor: '#1f6feb',
 } as const;
 
@@ -18,8 +19,8 @@ export function playUrl(slug: string): string {
 export const ADSENSE_CLIENT = import.meta.env.PUBLIC_ADSENSE_CLIENT ?? '';
 
 export const CATEGORIES = {
-  puzzle: { label: 'パズル・脳トレ', description: '考えて解く、反射神経より頭を使うゲーム。' },
-  action: { label: 'アクション', description: '指やキーボードで素早く操作するゲーム。' },
+  puzzle: { label: 'Puzzle & Brain', description: 'Games where thinking beats reflexes.' },
+  action: { label: 'Action', description: 'Fast games for quick fingers and sharp reactions.' },
 } as const;
 
 export type CategoryKey = keyof typeof CATEGORIES;

@@ -1,30 +1,30 @@
 ---
-title: ナンバータッチ25
-description: 1から25までの数字を順番にできるだけ速くタッチするタイムアタック。集中力と視野の広さが試される、1回30秒ほどで遊べる脳トレ。
+title: Number Touch 25
+description: Tap the numbers 1 to 25 in order as fast as you can. A 30-second brain-training time attack that tests your focus and peripheral vision.
 category: puzzle
-tags: [脳トレ, タイムアタック, 1人用]
+tags: [Brain training, Time attack, Single player]
 devices: [mobile, pc]
 orientation: portrait
-controls: タップ / クリック
+controls: Tap / Click
 publishedAt: 2026-12-08
 weight: 10
 ---
 
-## 遊び方
+## How to play
 
-5×5のマスにバラバラに並んだ1〜25の数字を、1から順番にタッチしていく。25までタッチし終えるまでのタイムを競う。
+The numbers 1 to 25 are scattered across a 5×5 grid. Tap them in order, starting from 1. Your time stops when you hit 25.
 
-間違った数字をタッチすると0.5秒加算される。ベストタイムはこの端末のブラウザに保存される。
+Tapping the wrong number adds 0.5 seconds. Your best time is saved in your browser.
 
-## コツ
+## Tips
 
-- 次の数字を探しながら、その次の数字の場所もなんとなく覚えておくと速くなる
-- 画面の中央を見たまま、目だけ動かさず全体をぼんやり見るのも有効
+- While you look for the next number, try to remember where the one after it is
+- Keep your eyes near the center and take in the whole grid at once instead of scanning cell by cell
 
-## 目安のタイム
+## How fast is fast?
 
-| タイム | 評価 |
+| Time | Rating |
 | --- | --- |
-| 20秒以内 | かなり速い |
-| 20〜30秒 | ふつう |
-| 30秒以上 | 練習あるのみ |
+| Under 20 s | Very fast |
+| 20–30 s | Average |
+| Over 30 s | Keep practicing |

@@ -16,13 +16,13 @@ const cat = CATEGORIES[key as CategoryKey];
 const jsonLd = [{
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: `${cat.label}の無料ブラウザゲーム`,
+  name: `Free ${cat.label} Games`,
   url: absolute(`/category/${key}/`, Astro.site),
   hasPart: games.map((g) => ({ '@type': 'VideoGame', name: g.data.title, url: absolute(gamePath(g.id), Astro.site) })),
 }];
 ---
-<Base title={`${cat.label}の無料ブラウザゲーム`} description={`${cat.description}インストール不要で遊べる${cat.label}ゲームの一覧。`} jsonLd={jsonLd} noindex={games.length === 0}>
+<Base title={`Free ${cat.label} Games`} description={`${cat.description} Play free ${cat.label.toLowerCase()} games in your browser, no download needed.`} jsonLd={jsonLd} noindex={games.length === 0}>
   <h1>{cat.label}</h1>
   <p class="muted">{cat.description}</p>
-  {games.length ? <GameGrid games={games} eagerCount={4} /> : <p>まだゲームがない。</p>}
+  {games.length ? <GameGrid games={games} eagerCount={4} /> : <p>No games yet.</p>}
 </Base>
