@@ -20,7 +20,8 @@ const related = games.filter((g) => g.id !== game.id).slice(0, 6);
 const pcOnly = !game.data.devices.includes('mobile');
 const seriesNo = games.findIndex((g) => g.id === game.id) + 1;
 const sc = game.data.score;
-const fmtScore = (v: number) => `${v.toFixed(sc.decimals)}${sc.unit ? (sc.unit.length > 1 ? ' ' : '') + sc.unit : ''}`;
+// ライバルの目標値は整数なので小数点以下を出さない
+const fmtScore = (v: number) => `${Number.isInteger(v) ? v : v.toFixed(sc.decimals)}${sc.unit ? (sc.unit.length > 1 ? ' ' : '') + sc.unit : ''}`;
 
 const jsonLd = [
   videoGameJsonLd(game, Astro.site),
