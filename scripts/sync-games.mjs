@@ -29,4 +29,9 @@ if (!dev) {
     await writeFile('dist/play/index.html', `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${portal}/">`);
   }
 }
+// お試し公開用: NOINDEX=1 でビルドすると、ポータル全体を検索エンジンに載せない
+if (!dev && process.env.NOINDEX === '1') {
+  await writeFile('dist/portal/_headers', `/*\n  X-Robots-Tag: noindex, nofollow\n`);
+  console.log('NOINDEX=1: dist/portal/_headers に noindex を出力');
+}
 console.log('games synced to', targets.join(', '));

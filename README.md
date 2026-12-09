@@ -40,3 +40,9 @@ npm run deploy:play
 ```
 
 カスタムドメインは各 Worker に Cloudflare ダッシュボードか `wrangler.jsonc` の `routes` で割り当てる。
+
+## お試し公開（workers.dev）
+
+- https://asobiba.surpassone.workers.dev （ポータルとゲームを同じ Worker から配信。`/play/` 以下がゲーム）
+- Cloudflare Workers Builds で main への push ごとに自動ビルド・デプロイ
+- ビルド変数 `SITE_URL=https://asobiba.surpassone.workers.dev`、`NOINDEX=1`（全ページ `X-Robots-Tag: noindex`。本番公開時に外す）
