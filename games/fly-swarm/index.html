@@ -87,6 +87,7 @@
   function join(r) {
     role = r; try { localStorage.setItem(ROLE_KEY, r); } catch (e) {}
     if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} }
+    clearTimeout(loseTimer);
     screen = 'join'; ended = null; slot = -1; me = null; run = 0; down = false; swats = {}; sugars = []; pops = []; bubbles = []; splats = [];
     var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/swarm?role=' + r;
     try { ws = new WebSocket(url); } catch (e) { return fail("Can't reach the kitchen."); }
@@ -151,8 +152,8 @@
       var word = SLAM_SFX[(nSlam++) % SLAM_SFX.length];
       popText(s.x + 20, s.y - 40, quick ? word.replace('ッ', '') : word, { size: quick ? 26 : 32, life: 0.5 });
     } else if (k === 'kill') {
-      var f = flyPos(ev[1]), mine = ev[1] === slot;
-      if (mine) { iDied = true; run += flies[ev[1]].pts; setTimeout(lose, 900); }
+      var f = flyPos(ev[1]), mine = ev[1] === slot && !down; // 負けている間の席は CPU が預かっていて、自分ではない
+      if (mine) { iDied = true; run += flies[ev[1]].pts; loseLater(900); }
       for (var j = 0; j < (mine ? 9 : 5); j++) splats.push({ i: ev[1], x: f.x + (Math.random() - 0.5) * 60, y: f.y + (Math.random() - 0.5) * 60, r: 2 + Math.random() * 7 });
       nSplat = (nSplat + 1 + Math.floor(Math.random() * 2)) % SPLAT_SFX.length;
       popText(f.x, f.y - 50, SPLAT_SFX[nSplat], { size: mine ? 60 : 36, life: mine ? 1.6 : 0.8 });
@@ -172,20 +173,25 @@
   }
 
   function endRound(m) {
-    var mine = m.res.filter(function (r) { return role === 'swatter' ? r.r === 'swatter' : r.i === slot; })[0];
+    var mine = down ? null : m.res.filter(function (r) { return role === 'swatter' ? r.r === 'swatter' : r.i === slot; })[0];
     var pts = mine ? mine.p : 0, title, win;
-    if (role === 'swatter') { win = m.why === 'wipe'; title = win ? 'CLEAN KITCHEN' : 'THEY GOT AWAY'; }
+    if (down) { win = false; title = role === 'swatter' ? 'THEY GOT AWAY' : 'SWATTED'; } // 負けたあと見ているだけのラウンド
+    else if (role === 'swatter') { win = m.why === 'wipe'; title = win ? 'CLEAN KITCHEN' : 'THEY GOT AWAY'; }
     else { win = !!(mine && mine.a); title = win ? 'SURVIVED' : 'SWATTED'; }
     // 叩かれたハエはもう lose() 済み。生き残ったハエと全滅させたハエたたきは、点を足して次のラウンドへ続く
     var counts = !down && (role === 'swatter' || win);
     if (counts) run += pts;
     ended = { title: title, win: win, res: m.res, run: run, until: performance.now() + m.next * 1000 };
-    if (win) FX.win(); else FX.miss();
-    if (role === 'swatter' && !win && !down) setTimeout(lose, 1200); // ハエたたきは全滅させられなかったら負け
+    if (win) FX.win(); else if (!down) FX.miss();
+    if (role === 'swatter' && !win && !down) loseLater(1200); // ハエたたきは全滅させられなかったら負け
   }
 
   // 負け: 1回のプレイの終わり。ポータルの中ならスコアを送って見開きに任せ、単体なら自前で出す
+  // 負けは少し間を置いてから（擬音を見せる）。役を替える・つなぎ直すと取り消す
+  var loseTimer = 0;
+  function loseLater(ms) { clearTimeout(loseTimer); loseTimer = setTimeout(lose, ms); }
   function lose() {
+    clearTimeout(loseTimer);
     if (down || screen !== 'play') return;
     down = true; me = null;
     var best = 0; try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch (e) {}
@@ -205,7 +211,7 @@
   function switchSide() {
     var other = role === 'swatter' ? 'fly' : 'swatter';
     if (run > 0 && !down) {
-      switchTo = other; lose();
+      switchTo = other; lose(); ended = null;
       // 今の席はすぐ CPU に返す（見開きを見ている間に置き去りにしない）
       if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
     }
@@ -485,7 +491,7 @@
     // 順位表（CPU は名前に明記する。人のふりはさせない）
     ctx.textBaseline = 'middle';
     e.res.forEach(function (r, i) {
-      var y = 226 + i * 30, isMe = role === 'swatter' ? r.r === 'swatter' : r.i === slot;
+      var y = 226 + i * 30, isMe = !down && (role === 'swatter' ? r.r === 'swatter' : r.i === slot);
       ctx.fillStyle = isMe ? RED : r.r === 'swatter' ? '#2a2a2a' : '#fff';
       ctx.fillRect(30, y - 13, W - 60, 26);
       ctx.fillStyle = isMe ? '#fff' : r.r === 'swatter' ? '#fff' : INK;

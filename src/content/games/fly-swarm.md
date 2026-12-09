@@ -10,10 +10,10 @@ orientation: portrait
 controls: "Fly: drag or arrow keys / WASD. Swatter: tap or click where it lands"
 score: { label: Best run, unit: pts, better: higher, decimals: 0 }
 rivals:
-  - { name: The Maggot Prince, score: 150, line: "You call that buzzing?" }
-  - { name: Sergeant Swat, score: 400, line: "I've cleaned bigger kitchens than this." }
-  - { name: Countess Compote, score: 800, line: "Sweetness is earned, darling." }
-  - { name: The Last of the Swarm, score: 1500, line: "Every fly for itself. I'm still here." }
+  - { name: The Maggot Prince, score: 200, line: "You call that buzzing?" }
+  - { name: Sergeant Swat, score: 500, line: "Four flies in one slap. Your turn." }
+  - { name: Countess Compote, score: 1000, line: "I outlived three summers in this kitchen. You lasted a minute." }
+  - { name: The Last of the Swarm, score: 2000, line: "They all fell. I didn't. Think about that." }
 publishedAt: 2026-12-09
 weight: 6
 ---

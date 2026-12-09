@@ -282,6 +282,7 @@ export class SwarmRoom extends DurableObject {
     Object.assign(this.swatter, { pts: 0, cd: 1.2, misses: 0 });
     if (this.swatter.cpu) this.swatter.bot.next = 1.2;
     this.broadcast({ t: 'round', n: this.round, len: ROUND, f: this.flies.map((f) => [Math.round(f.x), Math.round(f.y)]) });
+    this.sendRoster(); // 預けた席の名前と CPU 表示を、ラウンドの頭で全員に知らせる
     // ボットがひと言（毎回ではない）
     const talker = this.flies.find((f) => f.cpu && Math.random() < 0.3);
     if (talker) this.say(talker.i, pick(SAY.start), true);
