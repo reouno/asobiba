@@ -25,7 +25,8 @@
  * The Last Fly: Swarm（対戦）。ハエたたき1人 vs ハエ5匹。
  * サーバー（worker/index.js の SwarmRoom）がルールを持ち、空いた席は CPU が埋める。
  * 自分のハエだけは手元で動かして位置を送る（操作の遅れをなくす）。他は届いた位置へ滑らかに寄せる。
- * ラウンドが自動で続くので、結果はポータルの見開きではなくゲームの中で出す（スコアは送らない）。
+ * 1回のプレイは負けるまで（ハエは叩かれるまで、ハエたたきは全滅させられなかったラウンドまで）。
+ * 負けたらスコアを送り、見開きと再起はポータルに任せる。ラウンドの合間の順位表は試合の一部としてゲームの中に出す（CLAUDE.md）。
  */
 (function () {
   var cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -195,8 +196,21 @@
   // Rise again（ポータル）か、単体ならタップで
   function again() {
     if (!down) return;
+    if (switchTo) { var r = switchTo; switchTo = null; join(r); return; } // 役を替えて新しいプレイ（started は入ったときに呼ぶ）
     run = 0; lostInfo = null; Portal.started();
     send({ t: 'again' });
+  }
+  // 役を替える。途中の点があるときは、そのプレイの終わりとしてスコアを送り、次の再起で替える
+  var switchTo = null;
+  function switchSide() {
+    var other = role === 'swatter' ? 'fly' : 'swatter';
+    if (run > 0 && !down) {
+      switchTo = other; lose();
+      // 今の席はすぐ CPU に返す（見開きを見ている間に置き去りにしない）
+      if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+    }
+    else if (down) { switchTo = other; if (!Portal.embedded) again(); }
+    else join(other);
   }
   Portal.onRestart(again);
   var lostInfo = null;
@@ -238,12 +252,12 @@
   cv.addEventListener('pointerleave', function () { hover = null; });
   var aim = null, hover = null;
 
-  function key(e, down) {
+  function key(e, isDown) {
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     var map = { ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd' };
-    if (map[k]) { keys[map[k]] = down; e.preventDefault(); }
-    if (down && k === 'm') { FX.toggleMute(); syncMute(); }
-    if (down && (k === ' ' || k === 'Enter')) {
+    if (map[k]) { keys[map[k]] = isDown; e.preventDefault(); }
+    if (isDown && k === 'm') { FX.toggleMute(); syncMute(); }
+    if (isDown && (k === ' ' || k === 'Enter')) {
       e.preventDefault();
       if (screen === 'error') join(role || 'fly');
       else if (screen === 'pick') join('fly');
@@ -362,7 +376,7 @@
     for (var i = 0; i < 5; i++) {
       var x = 20 + i * 19, y = 38;
       ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = flies[i].alive ? '#fff' : '#444'; ctx.fill();
-      if (i === slot) { ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.stroke(); }
+      if (i === slot && !down) { ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.stroke(); }
       if (!flies[i].alive) { ctx.strokeStyle = RED; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.moveTo(x + 5, y - 5); ctx.lineTo(x - 5, y + 5); ctx.stroke(); }
     }
     // 中央: 残り時間
@@ -467,7 +481,7 @@
     var e = ended;
     ctx.fillStyle = 'rgba(13,13,13,.72)'; ctx.fillRect(0, TOP, W, H - TOP);
     outlined(e.title, W / 2, 128, e.title.length > 11 ? 44 : 56, DISPLAY, e.win ? '#fff' : RED, INK, 11, -0.06);
-    outlined((e.win ? 'RUN ' : 'FINAL ') + e.run + ' PTS', W / 2, 180, 30, DISPLAY, '#fff', RED, 7);
+    if (e.win || !Portal.embedded) outlined((e.win ? 'RUN ' : 'FINAL ') + e.run + ' PTS', W / 2, 180, 30, DISPLAY, '#fff', RED, 7); // 負けの点はポータルの見開きが出す
     // 順位表（CPU は名前に明記する。人のふりはさせない）
     ctx.textBaseline = 'middle';
     e.res.forEach(function (r, i) {
@@ -483,7 +497,7 @@
     var left = Math.max(0, Math.ceil((e.until - now) / 1000));
     ctx.fillStyle = '#fff'; ctx.font = BODY; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.fillText('Next round in ' + left, W / 2, 438);
-    button(role === 'swatter' ? 'SWITCH TO FLY' : 'SWITCH TO SWATTER', 60, 466, 240, 54, function () { join(role === 'swatter' ? 'fly' : 'swatter'); }, false);
+    button(role === 'swatter' ? 'SWITCH TO FLY' : 'SWITCH TO SWATTER', 60, 466, 240, 54, switchSide, false);
   }
 
   var last = 0;

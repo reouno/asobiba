@@ -126,7 +126,8 @@ export class SwarmRoom extends DurableObject {
     if (role === 'swatter') return this.swatter.cpu && !this.swatter.downWs ? 0 : null; // 負けて見開きを見ている人の席は空けておく
     // 生きているボットの席を優先して引き継ぐ（入った瞬間から遊べる）
     let best = null;
-    for (const f of this.flies) if (f.cpu && (best === null || (f.alive && !best.alive))) best = f;
+    // 負けて見開きを見ている人の預け席（heldFor）は取らない
+    for (const f of this.flies) if (f.cpu && !f.heldFor && (best === null || (f.alive && !best.alive))) best = f;
     return best ? best.i : null;
   }
   attach(ws, role, slot) {
@@ -153,13 +154,13 @@ export class SwarmRoom extends DurableObject {
     const meta = this.sockets.get(ws);
     if (!meta) return;
     this.sockets.delete(ws);
-    const { role, slot } = meta;
+    const { role } = meta;
     // 抜けた席はボットが引き継ぐ（名前は変えて、人だったとは見せかけない）
     if (role === 'swatter') {
       if (this.swatter.downWs === ws) this.swatter.downWs = null; // 席はもう CPU が持っている
       else { const b = this.newSwatterBot(); Object.assign(this.swatter, { cpu: true, ws: null, name: b.name, bot: b.bot, pts: 0 }); }
     } else {
-      const f = this.flies[meta.slot]; f.down = false;
+      const f = this.flies[meta.slot]; f.down = false; f.heldFor = null;
       const used = new Set(this.flies.map((x) => x.name));
       Object.assign(f, { cpu: true, ws: null, name: FLY_NAMES.find((n) => !used.has(n)) || 'Stray Fly', bot: this.newFlyBrain(), kx: 0, ky: 0, pts: 0 });
     }
@@ -204,8 +205,6 @@ export class SwarmRoom extends DurableObject {
       f.budget -= Math.min(d, f.budget);
       f.x += dx; f.y += dy;
       const a = num(m.a); if (a !== null) f.ang = a;
-    } else if (m.t === 'again') {
-      this.again(ws, m0);
     } else if (m.t === 'w' && !this.swatter.cpu && this.swatter.ws === ws) {
       const x = num(m.x), y = num(m.y);
       if (x === null || y === null) return;
@@ -222,11 +221,23 @@ export class SwarmRoom extends DurableObject {
       this.send(ws, { t: 'hi', role: 'swatter', slot: -1, x: 0, y: 0, name: meta.name, n: this.round, brk: 0, again: 1 });
     } else {
       let f = this.flies[meta.slot];
-      if (f.alive) return;
+      if (f.heldFor === ws) {
+        // 預けていた席を返してもらう
+        f.heldFor = null;
+        if (f.alive) {
+          Object.assign(f, { cpu: false, ws, name: meta.name, kx: 0, ky: 0, px: f.x, py: f.y, lastPos: Date.now(), budget: MOVE_BUDGET, pts: 0, safe: this.t + 1, down: false });
+          this.send(ws, { t: 'hi', role: 'fly', slot: f.i, x: Math.round(f.x), y: Math.round(f.y), name: meta.name, n: this.round, brk: 0, again: 1 });
+          this.sendRoster();
+          if (this.phase === 'break') this.newRound();
+          return;
+        }
+        // 預けた席の CPU が叩かれていた: 人の席に戻してから、下と同じく生きた席を探す
+        Object.assign(f, { cpu: false, ws, name: meta.name });
+      } else if (f.alive || f.cpu) return;
       f.down = false;
       if (this.phase === 'play') {
         // 生きている CPU のハエがいれば、その席と入れ替わる（台所のハエの数は変えない）
-        const donor = this.flies.find((o) => o.cpu && o.alive);
+        const donor = this.flies.find((o) => o.cpu && o.alive && !o.heldFor);
         if (donor) {
           const keep = { name: donor.name, bot: donor.bot };
           Object.assign(donor, { cpu: false, ws, name: meta.name, kx: 0, ky: 0, px: donor.x, py: donor.y, lastPos: Date.now(), budget: MOVE_BUDGET, pts: 0, safe: this.t + 1, down: false });
@@ -257,6 +268,11 @@ export class SwarmRoom extends DurableObject {
     // ハエはばらけた位置から（近すぎると最初の1本で2匹まとめて潰れる）
     const spots = [];
     for (const f of this.flies) {
+      // 負けて見開きを見ている人の席は、CPU が預かって生きたまま始める（ハエは5匹のまま。Rise again で返す）
+      if (!f.cpu && f.down) {
+        const used = new Set(this.flies.map((o) => o.name));
+        Object.assign(f, { cpu: true, heldFor: f.ws, ws: null, down: false, name: FLY_NAMES.find((n) => !used.has(n)) || 'Stray Fly', bot: this.newFlyBrain() });
+      }
       let x, y, tries = 0;
       do { x = rnd(40, W - 40); y = rnd(TOP + 80, H - 50); tries++; } while (tries < 30 && spots.some((s) => Math.hypot(s.x - x, s.y - y) < 80));
       spots.push({ x, y });
@@ -434,7 +450,7 @@ export class SwarmRoom extends DurableObject {
 
   // ---- ボットのハエ：反応が遅れる、うっかり固まる、欲張る、他のハエを押す、他のハエを盾にする ----
   botFly(f, dt) {
-    const b = f.bot, now = this.t;
+    const b = f.bot;
     b.quiet -= dt;
     let tx = f.x, ty = f.y, urgent = false;
 

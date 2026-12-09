@@ -9,7 +9,11 @@ devices: [mobile, pc]
 orientation: portrait
 controls: "Fly: drag or arrow keys / WASD. Swatter: tap or click where it lands"
 score: { label: Best run, unit: pts, better: higher, decimals: 0 }
-rivals: []
+rivals:
+  - { name: The Maggot Prince, score: 150, line: "You call that buzzing?" }
+  - { name: Sergeant Swat, score: 400, line: "I've cleaned bigger kitchens than this." }
+  - { name: Countess Compote, score: 800, line: "Sweetness is earned, darling." }
+  - { name: The Last of the Swarm, score: 1500, line: "Every fly for itself. I'm still here." }
 publishedAt: 2026-12-09
 weight: 6
 ---
@@ -33,6 +37,10 @@ A run lasts until you lose, and your points add up round after round until then.
 ## Who you play with
 
 You play live against other people in the same kitchen. When there aren't enough people, CPU players take the empty seats. They are always marked CPU, and a real player takes their seat as soon as one joins.
+
+## Rivals
+
+Four legends of the swarm wait with a score to beat, whichever side you play. They are characters of this series, not other players.
 
 ## Tips
 
