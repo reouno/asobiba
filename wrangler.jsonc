@@ -1,11 +1,20 @@
-// ポータル本体（静的サイト）。名前・ドメインは公開時に決める
+// ポータル本体（静的サイト）と、対戦ルームの Worker。名前・ドメインは公開時に決める
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "asobiba",
   "compatibility_date": "2026-12-01",
+  "main": "worker/index.js",
   "assets": {
     "directory": "./dist/portal",
+    "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "html_handling": "force-trailing-slash"
-  }
+    "html_handling": "force-trailing-slash",
+    // /api/ だけ Worker が先に受ける（ほかは静的アセットのまま。Worker は呼ばれない）
+    "run_worker_first": ["/api/*"]
+  },
+  // 対戦ルーム（The Last Fly: Swarm）。SQLite 版の Durable Object は Workers Free でも使える
+  "durable_objects": {
+    "bindings": [{ "name": "SWARM", "class_name": "SwarmRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SwarmRoom"] }]
 }

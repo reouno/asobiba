@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>The Last Fly: Swarm</title>
+<link rel="stylesheet" href="../_shared/manga.css">
+<style>
+  html, body { background: var(--ink); touch-action: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+  canvas { display: block; outline: none; touch-action: none; }
+  #mute { position: absolute; right: 8px; bottom: 8px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" tabindex="0" aria-label="The Last Fly: Swarm game"></canvas>
+  <button id="mute" class="icon-btn" aria-label="Sound on/off (M)">🔊</button>
+</div>
+<script src="../_sdk/portal-sdk.js"></script>
+<script src="../_shared/fx.js"></script>
+<script>
+/*
+ * The Last Fly: Swarm（対戦）。ハエたたき1人 vs ハエ5匹。
+ * サーバー（worker/index.js の SwarmRoom）がルールを持ち、空いた席は CPU が埋める。
+ * 自分のハエだけは手元で動かして位置を送る（操作の遅れをなくす）。他は届いた位置へ滑らかに寄せる。
+ * 1回のプレイは負けるまで（ハエは叩かれるまで、ハエたたきは全滅させられなかったラウンドまで）。
+ * 負けたらスコアを送り、見開きと再起はポータルに任せる。ラウンドの合間の順位表は試合の一部としてゲームの中に出す（CLAUDE.md）。
+ */
+(function () {
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var W = 360, H = 640, TOP = 64, ROLE_KEY = 'fly-swarm:role', BEST_KEY = 'fly-swarm:best';
+  var INK = '#0d0d0d', RED = '#e3001b', PAPER = '#f3eee2';
+  var DISPLAY = "Anton, Impact, 'Arial Narrow', sans-serif", SFXF = "DelaSFX, Anton, Impact, sans-serif", BODY = '700 15px system-ui, sans-serif';
+  var flyImg = new Image(); flyImg.src = '../the-last-fly/art/fly.webp';
+  var swImg = new Image(); swImg.src = '../the-last-fly/art/swatter.webp';
+  var SW_CX = 110, SW_CY = 121, SW_HEAD = 220, HEAD = 96, SW_SCALE = HEAD / SW_HEAD;
+
+  var scale = 1, dpr = 1;
+  function resize() {
+    scale = Math.min(innerWidth / W, innerHeight / H);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px';
+    cv.width = Math.round(W * scale * dpr); cv.height = Math.round(H * scale * dpr);
+  }
+  addEventListener('resize', resize); resize();
+
+  // テーブルクロス（1人用と同じ）
+  var bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  (function () {
+    var b = bg.getContext('2d');
+    b.fillStyle = PAPER; b.fillRect(0, 0, W, H);
+    for (var y = 0; y < H; y += 40) for (var x = 0; x < W; x += 40) {
+      if (((x + y) / 40) % 2) continue;
+      for (var dy = 2; dy < 40; dy += 5) for (var dx = 2; dx < 40; dx += 5) { b.fillStyle = 'rgba(0,0,0,.13)'; b.beginPath(); b.arc(x + dx, y + dy, 1.1, 0, 7); b.fill(); }
+    }
+    b.fillStyle = 'rgba(120,80,30,.35)';
+    for (var i = 0; i < 40; i++) b.fillRect(Math.random() * W, TOP + Math.random() * (H - TOP), 2 + Math.random() * 3, 2 + Math.random() * 2);
+  })();
+
+  // ---- 擬音。同じ場面でも続けて同じにしない ----
+  var SLAM_SFX = ['バシッ', 'ベシッ', 'ビシッ', 'ベシッ', 'バシッ', 'バンッ'], nSlam = 0, lastSlamAt = -9;
+  var DODGE_SFX = ['ヒョイッ', 'スッ', 'ヒュッ'], nDodge = 0;
+  var SIP_SFX = ['チュッ', 'ペロッ', 'チュウ'], nSip = 0;
+  var SHOVE_SFX = ['ドンッ', 'ドカッ', 'ゴツッ'], nShove = 0;
+  var SPLAT_SFX = ['グシャッ', 'ベチャッ', 'ペシャッ'], nSplat = Math.floor(Math.random() * 3);
+
+  // ---- 状態 ----
+  var screen = 'pick'; // pick → join → play / error
+  var role = null, slot = -1, ws = null, errMsg = '';
+  var flies = [], swats = {}, sugars = [], pops = [], bubbles = [], splats = [];
+  var roster = { f: [], s: { n: '', c: 1 } }, timeLeft = 0, roundN = 0, swPts = 0, swCd = 0;
+  // run: 1回のプレイ（負けるまで。勝っている間はラウンドをまたぐ）の点。down: 負けて Rise again 待ち
+  var run = 0, down = false;
+  var me = null, ended = null, waitUntil = 0, iDied = false, introAt = -9, shake = 0, flash = 0, keys = {}, sendAcc = 0;
+  try { role = localStorage.getItem(ROLE_KEY); } catch (e) {}
+  if (role !== 'fly' && role !== 'swatter') role = null;
+  for (var i = 0; i < 5; i++) flies.push({ x: W / 2, y: H / 2, rx: W / 2, ry: H / 2, ang: 0, alive: 1, pts: 0 });
+
+  var muteBtn = document.getElementById('mute');
+  function syncMute() { muteBtn.textContent = FX.isMuted() ? '🔇' : '🔊'; }
+  syncMute();
+  muteBtn.addEventListener('click', function () { FX.toggleMute(); syncMute(); cv.focus(); });
+
+  // ---- 接続 ----
+  function join(r) {
+    role = r; try { localStorage.setItem(ROLE_KEY, r); } catch (e) {}
+    if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} }
+    clearTimeout(loseTimer);
+    screen = 'join'; ended = null; slot = -1; me = null; run = 0; down = false; swats = {}; sugars = []; pops = []; bubbles = []; splats = [];
+    var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/swarm?role=' + r;
+    try { ws = new WebSocket(url); } catch (e) { return fail("Can't reach the kitchen."); }
+    var opened = false;
+    ws.onopen = function () { opened = true; };
+    ws.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (err) { return; } onMsg(m); };
+    ws.onclose = function () { fail(opened ? 'Lost the kitchen.' : "Can't reach the kitchen."); };
+  }
+  function fail(msg) { screen = 'error'; errMsg = msg; ws = null; }
+  function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+
+  function onMsg(m) {
+    if (m.t === 'hi') {
+      slot = m.role === 'fly' ? m.slot : -1; screen = 'play'; roundN = m.n || 1; iDied = false; down = false;
+      if (!m.again) introAt = performance.now();
+      // 休憩中に入ったら、次のラウンドまで待つ画面を出す
+      waitUntil = m.brk ? performance.now() + m.brk * 1000 : 0;
+      if (slot >= 0 && !down) me = { x: m.x, y: m.y, tx: m.x, ty: m.y, ang: -Math.PI / 2, vx: 0, vy: 0, kx: 0, ky: 0 };
+      if (!m.again) Portal.started(); // つなぐたびに新しいプレイ（Rise again のときは onRestart で呼んだ）
+    } else if (m.t === 'roster') {
+      roster = m;
+    } else if (m.t === 'round') {
+      roundN = m.n; ended = null; waitUntil = 0; iDied = false; swats = {}; sugars = []; splats = []; introAt = performance.now(); FX.count(true);
+      m.f.forEach(function (p, i) { var f = flies[i]; f.x = f.rx = p[0]; f.y = f.ry = p[1]; f.alive = 1; f.pts = 0; });
+      if (slot >= 0 && !down) me = { x: m.f[slot][0], y: m.f[slot][1], tx: m.f[slot][0], ty: m.f[slot][1], ang: -Math.PI / 2, vx: 0, vy: 0, kx: 0, ky: 0 };
+    } else if (m.t === 's') {
+      snapshot(m);
+    } else if (m.t === 'push') {
+      if (me) { me.kx += m.vx; me.ky += m.vy; }
+    } else if (m.t === 'end') {
+      endRound(m);
+    }
+  }
+
+  function snapshot(m) {
+    var now = performance.now();
+    timeLeft = m.tl; swPts = m.sp; swCd = m.cd;
+    m.f.forEach(function (p, i) { var f = flies[i]; f.x = p[0]; f.y = p[1]; f.ang = p[2]; f.alive = p[3]; f.pts = p[4]; });
+    var next = {};
+    m.w.forEach(function (w) {
+      var o = swats[w[0]] || { hitAt: 0 };
+      o.id = w[0]; o.x = w[1]; o.y = w[2]; o.ang = w[3]; o.warn = w[4]; o.t = w[5]; o.hit = w[6]; o.at = now;
+      next[w[0]] = o;
+    });
+    swats = next;
+    sugars = m.g.map(function (g) { return { id: g[0], x: g[1], y: g[2], life: g[3] }; });
+    m.ev.forEach(function (ev) { onEvent(ev, now); });
+  }
+
+  function flyPos(i) { return i === slot && me ? me : flies[i]; }
+  function nameOf(i) { var r = i < 0 ? roster.s : roster.f[i]; return r ? r.n + (r.c ? ' (CPU)' : '') : ''; }
+
+  function onEvent(ev, now) {
+    var k = ev[0];
+    if (k === 'slam') {
+      var s = swats[ev[1]]; if (!s) return;
+      s.hit = 1; s.hitAt = now; FX.slam();
+      var p = me && flies[slot].alive ? me : null;
+      var close = role === 'swatter' || (p && Math.hypot(p.x - s.x, p.y - s.y) < 140);
+      if (close) shake = Math.max(shake, 0.16);
+      var quick = now - lastSlamAt < 350; lastSlamAt = now;
+      var word = SLAM_SFX[(nSlam++) % SLAM_SFX.length];
+      popText(s.x + 20, s.y - 40, quick ? word.replace('ッ', '') : word, { size: quick ? 26 : 32, life: 0.5 });
+    } else if (k === 'kill') {
+      var f = flyPos(ev[1]), mine = ev[1] === slot && !down; // 負けている間の席は CPU が預かっていて、自分ではない
+      if (mine) { iDied = true; run += flies[ev[1]].pts; loseLater(900); }
+      for (var j = 0; j < (mine ? 9 : 5); j++) splats.push({ i: ev[1], x: f.x + (Math.random() - 0.5) * 60, y: f.y + (Math.random() - 0.5) * 60, r: 2 + Math.random() * 7 });
+      nSplat = (nSplat + 1 + Math.floor(Math.random() * 2)) % SPLAT_SFX.length;
+      popText(f.x, f.y - 50, SPLAT_SFX[nSplat], { size: mine ? 60 : 36, life: mine ? 1.6 : 0.8 });
+      if (mine || role === 'swatter') { FX.ko(); flash = mine ? 0.4 : 0.15; shake = mine ? 0.5 : 0.25; }
+    } else if (k === 'near') {
+      if (ev[1] === slot && me) { popText(me.x, me.y - 34, DODGE_SFX[(nDodge++) % DODGE_SFX.length], { size: 24 }); popText(me.x, me.y - 8, '+20', { size: 18, sfx: false, life: 0.6 }); FX.blip(14); }
+    } else if (k === 'sip') {
+      if (ev[1] === slot && me) { popText(me.x, me.y - 30, SIP_SFX[(nSip++) % SIP_SFX.length], { size: 22 }); popText(me.x, me.y - 4, '+50', { size: 18, sfx: false, life: 0.6 }); FX.coin(); }
+    } else if (k === 'shove') {
+      var involved = ev[3] === slot || ev[4] === slot;
+      popText(ev[1], ev[2] - 18, SHOVE_SFX[(nShove++) % SHOVE_SFX.length], { size: involved ? 28 : 20, life: 0.5 });
+      if (involved) { FX.bump(); shake = Math.max(shake, 0.1); }
+    } else if (k === 'say') {
+      bubbles = bubbles.filter(function (b) { return b.who !== ev[1]; });
+      bubbles.push({ who: ev[1], text: String(ev[2]).slice(0, 30), life: 2.2 });
+    }
+  }
+
+  function endRound(m) {
+    var mine = down ? null : m.res.filter(function (r) { return role === 'swatter' ? r.r === 'swatter' : r.i === slot; })[0];
+    var pts = mine ? mine.p : 0, title, win;
+    if (down) { win = false; title = role === 'swatter' ? 'THEY GOT AWAY' : 'SWATTED'; } // 負けたあと見ているだけのラウンド
+    else if (role === 'swatter') { win = m.why === 'wipe'; title = win ? 'CLEAN KITCHEN' : 'THEY GOT AWAY'; }
+    else { win = !!(mine && mine.a); title = win ? 'SURVIVED' : 'SWATTED'; }
+    // 叩かれたハエはもう lose() 済み。生き残ったハエと全滅させたハエたたきは、点を足して次のラウンドへ続く
+    var counts = !down && (role === 'swatter' || win);
+    if (counts) run += pts;
+    ended = { title: title, win: win, res: m.res, run: run, until: performance.now() + m.next * 1000 };
+    if (win) FX.win(); else if (!down) FX.miss();
+    if (role === 'swatter' && !win && !down) loseLater(1200); // ハエたたきは全滅させられなかったら負け
+  }
+
+  // 負け: 1回のプレイの終わり。ポータルの中ならスコアを送って見開きに任せ、単体なら自前で出す
+  // 負けは少し間を置いてから（擬音を見せる）。役を替える・つなぎ直すと取り消す
+  var loseTimer = 0;
+  function loseLater(ms) { clearTimeout(loseTimer); loseTimer = setTimeout(lose, ms); }
+  function lose() {
+    clearTimeout(loseTimer);
+    if (down || screen !== 'play') return;
+    down = true; me = null;
+    var best = 0; try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch (e) {}
+    lostInfo = { run: run, best: run > best };
+    if (run > best) { try { localStorage.setItem(BEST_KEY, String(run)); } catch (e) {} }
+    if (Portal.embedded) Portal.reportScore(run, role === 'swatter' ? 'Swatter' : 'Fly');
+  }
+  // Rise again（ポータル）か、単体ならタップで
+  function again() {
+    if (!down) return;
+    if (switchTo) { var r = switchTo; switchTo = null; join(r); return; } // 役を替えて新しいプレイ（started は入ったときに呼ぶ）
+    run = 0; lostInfo = null; Portal.started();
+    send({ t: 'again' });
+  }
+  // 役を替える。途中の点があるときは、そのプレイの終わりとしてスコアを送り、次の再起で替える
+  var switchTo = null;
+  function switchSide() {
+    var other = role === 'swatter' ? 'fly' : 'swatter';
+    if (run > 0 && !down) {
+      switchTo = other; lose(); ended = null;
+      // 今の席はすぐ CPU に返す（見開きを見ている間に置き去りにしない）
+      if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+    }
+    else if (down) { switchTo = other; if (!Portal.embedded) again(); }
+    else join(other);
+  }
+  Portal.onRestart(again);
+  var lostInfo = null;
+
+  function popText(x, y, text, opt) { pops.push({ x: x, y: y, text: text, life: opt && opt.life || 0.8, size: opt && opt.size || 26, sfx: !opt || opt.sfx !== false, rot: (Math.random() - 0.5) * 0.5 }); }
+
+  // ---- 操作 ----
+  var drag = null;
+  function local(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
+  function clampX(x) { return Math.max(18, Math.min(W - 18, x)); }
+  function clampY(y) { return Math.max(TOP + 20, Math.min(H - 18, y)); }
+  // 画面上のボタン（選ぶ画面と結果の「入れ替え」）
+  var buttons = [];
+  function hitButton(q) { for (var i = 0; i < buttons.length; i++) { var b = buttons[i]; if (q.x > b.x && q.x < b.x + b.w && q.y > b.y && q.y < b.y + b.h) return b; } return null; }
+
+  cv.addEventListener('pointerdown', function (e) {
+    FX.unlock(); cv.focus();
+    var q = local(e), b = hitButton(q);
+    if (b) { b.fn(); return; }
+    if (screen === 'error') { join(role || 'fly'); return; }
+    if (screen !== 'play') return;
+    if (down) { if (!Portal.embedded) again(); return; } // 単体で開いたときは、タップでもう一回
+    if (ended) return;
+    if (role === 'swatter') {
+      if (q.y < TOP) return;
+      send({ t: 'w', x: Math.round(clampX(q.x)), y: Math.round(clampY(q.y)) });
+      aim = { x: clampX(q.x), y: clampY(q.y), life: 0.25, ok: swCd <= 0 };
+      return;
+    }
+    drag = q; try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cv.addEventListener('pointermove', function (e) {
+    var q = local(e); hover = q;
+    if (!drag || !me) return;
+    me.tx = clampX(me.tx + (q.x - drag.x) * 1.2); me.ty = clampY(me.ty + (q.y - drag.y) * 1.2); drag = q;
+  });
+  function endDrag() { drag = null; }
+  cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('pointerleave', function () { hover = null; });
+  var aim = null, hover = null;
+
+  function key(e, isDown) {
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    var map = { ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd' };
+    if (map[k]) { keys[map[k]] = isDown; e.preventDefault(); }
+    if (isDown && k === 'm') { FX.toggleMute(); syncMute(); }
+    if (isDown && (k === ' ' || k === 'Enter')) {
+      e.preventDefault();
+      if (screen === 'error') join(role || 'fly');
+      else if (screen === 'pick') join('fly');
+      else if (down && !Portal.embedded) again();
+    }
+  }
+  addEventListener('keydown', function (e) { key(e, true); });
+  addEventListener('keyup', function (e) { key(e, false); });
+
+  // ---- 1コマ ----
+  function update(dt, now) {
+    // 自分のハエ（手元で動かす）
+    if (me && slot >= 0 && flies[slot].alive && !ended) {
+      var sp = 300;
+      if (keys.l) me.tx = clampX(me.tx - sp * dt); if (keys.r) me.tx = clampX(me.tx + sp * dt);
+      if (keys.u) me.ty = clampY(me.ty - sp * dt); if (keys.d) me.ty = clampY(me.ty + sp * dt);
+      var k = Math.min(1, dt * 16), mx = (me.tx - me.x) * k, my = (me.ty - me.y) * k;
+      // サーバーが受け付ける速さ（毎秒520）より少し遅く抑える。超えると向こうの位置が遅れて、避けたのに当たる
+      var md = Math.hypot(mx, my), cap = 480 * dt;
+      if (md > cap) { mx *= cap / md; my *= cap / md; }
+      var nx = me.x + mx, ny = me.y + my;
+      // 押された勢い（体当たりされると流される）
+      nx = clampX(nx + me.kx * dt); ny = clampY(ny + me.ky * dt);
+      me.tx = clampX(me.tx + me.kx * dt); me.ty = clampY(me.ty + me.ky * dt);
+      var decay = Math.exp(-6 * dt); me.kx *= decay; me.ky *= decay;
+      me.vx = (nx - me.x) / dt; me.vy = (ny - me.y) / dt; me.x = nx; me.y = ny;
+      if (Math.abs(me.vx) + Math.abs(me.vy) > 40) {
+        var want = Math.atan2(me.vy, me.vx), d = Math.atan2(Math.sin(want - me.ang), Math.cos(want - me.ang));
+        me.ang += d * Math.min(1, dt * 14);
+      }
+      sendAcc += dt;
+      if (sendAcc > 0.066) { sendAcc = 0; send({ t: 'p', x: Math.round(me.x), y: Math.round(me.y), a: Math.round(me.ang * 100) / 100 }); }
+    }
+    // 他のハエは届いた位置へ滑らかに寄せる
+    var s = Math.min(1, dt * 12);
+    flies.forEach(function (f) { f.rx += (f.x - f.rx) * s; f.ry += (f.y - f.ry) * s; });
+    for (var j = pops.length - 1; j >= 0; j--) { pops[j].life -= dt; pops[j].y -= 18 * dt; if (pops[j].life <= 0) pops.splice(j, 1); }
+    for (var b = bubbles.length - 1; b >= 0; b--) { bubbles[b].life -= dt; if (bubbles[b].life <= 0) bubbles.splice(b, 1); }
+    if (aim) { aim.life -= dt; if (aim.life <= 0) aim = null; }
+    shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt);
+  }
+
+  // ---- 描画 ----
+  function outlined(s, x, y, size, font, fill, stroke, lw, rot) {
+    ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot);
+    ctx.font = size + 'px ' + font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = lw || Math.max(4, size / 5); ctx.strokeStyle = stroke || INK; ctx.strokeText(s, 0, 0);
+    ctx.fillStyle = fill || '#fff'; ctx.fillText(s, 0, 0); ctx.restore();
+  }
+  function drawSwat(s, now) {
+    var t = s.t + (now - s.at) / 1000, k = Math.min(1, t / s.warn);
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.ang);
+    if (!s.hit) {
+      var sc = 1.6 - 0.6 * k; ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(0,0,0,' + (0.08 + 0.42 * k) + ')';
+      ctx.fillRect(-HEAD / 2, -HEAD / 2, HEAD, HEAD); ctx.fillRect(-7, HEAD / 2, 14, 150);
+      if (k > 0.75) { ctx.strokeStyle = RED; ctx.lineWidth = 4 / sc; ctx.strokeRect(-HEAD / 2, -HEAD / 2, HEAD, HEAD); }
+    } else {
+      var since = s.hitAt ? (now - s.hitAt) / 1000 : 0.2;
+      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, since - 0.2) / 0.2);
+      if (swImg.complete && swImg.naturalWidth) { ctx.scale(SW_SCALE, SW_SCALE); ctx.drawImage(swImg, -SW_CX, -SW_CY); }
+      else { ctx.fillStyle = RED; ctx.fillRect(-HEAD / 2, -HEAD / 2, HEAD, HEAD); }
+    }
+    ctx.restore();
+    if (s.hit && s.hitAt && now - s.hitAt < 150) {
+      ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      for (var i = 0; i < 12; i++) { var a = i / 12 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(s.x + Math.cos(a) * 62, s.y + Math.sin(a) * 62); ctx.lineTo(s.x + Math.cos(a) * 88, s.y + Math.sin(a) * 88); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
+  function drawSugar(g) {
+    var a = g.life < 1 ? (Math.sin(g.life * 30) > 0 ? 1 : 0.3) : 1;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(g.x, g.y);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(0, -10); ctx.lineTo(10, -4); ctx.lineTo(10, 8); ctx.lineTo(0, 13); ctx.lineTo(-10, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(0, 2); ctx.lineTo(10, -4); ctx.moveTo(0, 2); ctx.lineTo(0, 13); ctx.stroke();
+    ctx.restore();
+  }
+  function drawFly(x, y, ang, alive, mine, now, seed) {
+    var size = mine ? 54 : 46;
+    ctx.save(); ctx.translate(x, y);
+    if (mine && alive) {
+      // 自分のハエだけ赤い輪（どれが自分か一瞬で分かるように）
+      ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.stroke();
+    }
+    if (!alive) { ctx.rotate(ang + Math.PI / 2); ctx.scale(1.35, 0.4); ctx.globalAlpha = 0.8; }
+    else {
+      ctx.translate(Math.sin(now / 37 + seed) * 0.8, Math.cos(now / 29 + seed) * 0.8);
+      ctx.rotate(ang + Math.PI / 2); ctx.scale(1 + Math.sin(now / 18 + seed) * 0.06, 1);
+    }
+    if (flyImg.complete && flyImg.naturalWidth) { var fh = size * flyImg.naturalHeight / flyImg.naturalWidth; ctx.drawImage(flyImg, -size / 2, -fh / 2, size, fh); }
+    else { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+  function bubble(b) {
+    var x, y;
+    if (b.who < 0) { x = W / 2; y = TOP + 34; } else { var f = flyPos(b.who); x = f.x || f.rx; y = (f.y || f.ry) - 46; }
+    ctx.save(); ctx.globalAlpha = Math.min(1, b.life * 3);
+    var who = nameOf(b.who);
+    ctx.font = '700 12px system-ui, sans-serif'; var nw = ctx.measureText(who).width;
+    ctx.font = BODY; var tw = Math.max(nw, ctx.measureText(b.text).width), bw = tw + 20, bh = 40;
+    var bx = Math.max(4, Math.min(W - bw - 4, x - bw / 2)), by = Math.max(TOP + 2, y - bh);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(b.text, bx + 10, by + 34);
+    ctx.font = '700 12px system-ui, sans-serif'; ctx.fillStyle = '#333'; ctx.fillText(who, bx + 10, by + 15);
+    ctx.restore();
+  }
+  function hud() {
+    ctx.fillStyle = INK; ctx.fillRect(0, 0, W, TOP - 8); ctx.fillStyle = RED; ctx.fillRect(0, TOP - 8, W, 5);
+    ctx.textBaseline = 'alphabetic';
+    if (screen !== 'play') return; // 入る前は帯だけ
+    // 左: 残りのハエ
+    ctx.fillStyle = '#aaa'; ctx.font = '11px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText('FLIES', 14, 18);
+    for (var i = 0; i < 5; i++) {
+      var x = 20 + i * 19, y = 38;
+      ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = flies[i].alive ? '#fff' : '#444'; ctx.fill();
+      if (i === slot && !down) { ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.stroke(); }
+      if (!flies[i].alive) { ctx.strokeStyle = RED; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.moveTo(x + 5, y - 5); ctx.lineTo(x - 5, y + 5); ctx.stroke(); }
+    }
+    // 中央: 残り時間
+    ctx.fillStyle = RED; ctx.fillRect(W / 2 - 30, 10, 60, 36);
+    ctx.fillStyle = '#fff'; ctx.font = '28px ' + DISPLAY; ctx.textAlign = 'center'; ctx.fillText(String(Math.ceil(timeLeft)), W / 2, 40);
+    // 右: 自分の点
+    // このプレイの点（ラウンドをまたいで足していく）
+    var cur = role === 'swatter' ? swPts : slot >= 0 ? flies[slot].pts : 0;
+    var mine = down || ended ? run : run + cur;
+    ctx.fillStyle = '#aaa'; ctx.font = '11px ' + DISPLAY; ctx.textAlign = 'right'; ctx.fillText(role === 'swatter' ? 'YOU · SWATTER' : 'YOU · FLY', W - 14, 18);
+    ctx.fillStyle = '#fff'; ctx.font = '28px ' + DISPLAY; ctx.fillText(String(mine), W - 14, 46);
+  }
+  function button(label, x, y, w, h, fn, primary) {
+    buttons.push({ x: x, y: y, w: w, h: h, fn: fn });
+    ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.transform(1, 0, -0.14, 1, 0, 0);
+    ctx.fillStyle = INK; ctx.fillRect(-w / 2 + 5, -h / 2 + 5, w, h);
+    ctx.fillStyle = primary ? RED : '#fff'; ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.restore();
+    outlined(label, x + w / 2, y + h / 2 + 1, 24, DISPLAY, primary ? '#fff' : INK, primary ? INK : '#fff', primary ? 6 : 2);
+  }
+
+  function draw(now) {
+    buttons = [];
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 18 * shake / 0.3, (Math.random() - 0.5) * 18 * shake / 0.3);
+    ctx.drawImage(bg, 0, 0);
+    if (screen === 'play') {
+      sugars.forEach(drawSugar);
+      var list = Object.keys(swats).map(function (k) { return swats[k]; });
+      list.forEach(function (s) { if (!s.hit) drawSwat(s, now); });
+      ctx.fillStyle = INK; splats.forEach(function (s) { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill(); });
+      flies.forEach(function (f, i) {
+        if (i === slot && me) drawFly(me.x, me.y, me.ang, f.alive, true, now, i);
+        else drawFly(f.rx, f.ry, f.ang, f.alive, false, now, i * 1.7);
+      });
+      list.forEach(function (s) { if (s.hit) drawSwat(s, now); });
+      // ハエたたき役: 狙いの目印とクールダウン
+      if (role === 'swatter' && !down) {
+        var p = aim || hover;
+        if (p && p.y > TOP) {
+          ctx.save(); ctx.strokeStyle = aim && !aim.ok ? '#999' : RED; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
+          ctx.strokeRect(p.x - HEAD / 2, p.y - HEAD / 2, HEAD, HEAD); ctx.restore();
+        }
+        var ready = 1 - Math.min(1, swCd / 0.55);
+        ctx.fillStyle = 'rgba(13,13,13,.75)'; ctx.fillRect(W / 2 - 60, H - 26, 120, 12);
+        ctx.fillStyle = ready >= 1 ? RED : '#888'; ctx.fillRect(W / 2 - 58, H - 24, 116 * ready, 8);
+      }
+    }
+    pops.forEach(function (q) {
+      ctx.globalAlpha = Math.min(1, q.life * 3);
+      if (q.sfx) outlined(q.text, q.x, q.y, q.size, SFXF, '#fff', INK, 7, q.rot);
+      else outlined(q.text, q.x, q.y, q.size, DISPLAY, '#fff', RED, 6);
+    });
+    ctx.globalAlpha = 1;
+    bubbles.forEach(bubble);
+    ctx.restore();
+    if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + flash + ')'; ctx.fillRect(0, 0, W, H); }
+    hud();
+
+    if (screen === 'pick') {
+      ctx.fillStyle = 'rgba(13,13,13,.6)'; ctx.fillRect(0, TOP, W, H - TOP);
+      outlined('THE LAST FLY', W / 2, 150, 44, DISPLAY, '#fff', INK, 10, -0.05);
+      outlined('SWARM', W / 2, 215, 84, DISPLAY, RED, INK, 14, -0.05);
+      ctx.fillStyle = '#fff'; ctx.font = BODY; ctx.textAlign = 'center';
+      ctx.fillText('Five flies. One swatter. Live.', W / 2, 270);
+      button('BE A FLY', 50, 310, 260, 64, function () { join('fly'); }, true);
+      ctx.fillStyle = '#fff'; ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Dodge. Shove the others under the shadow.', W / 2, 396);
+      button('BE THE SWATTER', 50, 430, 260, 64, function () { join('swatter'); }, false);
+      ctx.fillStyle = '#fff'; ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Tap where it lands. Clear the kitchen.', W / 2, 516);
+    } else if (screen === 'join') {
+      outlined('FINDING A KITCHEN', W / 2, H * 0.45, 34, DISPLAY, '#fff', INK, 8, -0.05);
+    } else if (screen === 'error') {
+      ctx.fillStyle = 'rgba(13,13,13,.6)'; ctx.fillRect(0, TOP, W, H - TOP);
+      outlined(errMsg.toUpperCase(), W / 2, 260, 32, DISPLAY, '#fff', INK, 8, -0.05);
+      button('RECONNECT', 70, 310, 220, 58, function () { join(role || 'fly'); }, true);
+    } else if (screen === 'play') {
+      var since = (now - introAt) / 1000;
+      if (waitUntil && !ended) {
+        outlined('NEXT ROUND IN ' + Math.max(0, Math.ceil((waitUntil - now) / 1000)), W / 2, H * 0.36, 40, DISPLAY, '#fff', INK, 9, -0.05);
+      } else if (since < 1.8 && !ended) {
+        outlined('ROUND ' + roundN, W / 2, H * 0.36, 56, DISPLAY, '#fff', INK, 11, -0.06);
+        ctx.fillStyle = INK; ctx.font = BODY; ctx.textAlign = 'center';
+        ctx.fillText(role === 'swatter' ? 'Tap to swat. Clear the kitchen.' : 'Dodge. Shove the others under it.', W / 2, H * 0.36 + 50);
+      }
+      if (down && !ended) {
+        outlined(role === 'swatter' ? 'THEY GOT AWAY' : 'SWATTED', W / 2, H * 0.3, 48, DISPLAY, RED, INK, 10, -0.06);
+        if (lostInfo && !Portal.embedded) {
+          // 単体で開いたときだけ自前の結果（ポータルの中では見開きが出る）
+          outlined((lostInfo.best ? 'NEW BEST  ' : '') + lostInfo.run + ' PTS', W / 2, H * 0.3 + 56, 30, DISPLAY, '#fff', RED, 7);
+          outlined('TAP TO GO AGAIN', W / 2, H * 0.3 + 110, 26, DISPLAY, '#fff', INK, 7);
+        }
+      }
+      if (ended) drawEnd(now);
+    }
+  }
+
+  function drawEnd(now) {
+    var e = ended;
+    ctx.fillStyle = 'rgba(13,13,13,.72)'; ctx.fillRect(0, TOP, W, H - TOP);
+    outlined(e.title, W / 2, 128, e.title.length > 11 ? 44 : 56, DISPLAY, e.win ? '#fff' : RED, INK, 11, -0.06);
+    if (e.win || !Portal.embedded) outlined((e.win ? 'RUN ' : 'FINAL ') + e.run + ' PTS', W / 2, 180, 30, DISPLAY, '#fff', RED, 7); // 負けの点はポータルの見開きが出す
+    // 順位表（CPU は名前に明記する。人のふりはさせない）
+    ctx.textBaseline = 'middle';
+    e.res.forEach(function (r, i) {
+      var y = 226 + i * 30, isMe = !down && (role === 'swatter' ? r.r === 'swatter' : r.i === slot);
+      ctx.fillStyle = isMe ? RED : r.r === 'swatter' ? '#2a2a2a' : '#fff';
+      ctx.fillRect(30, y - 13, W - 60, 26);
+      ctx.fillStyle = isMe ? '#fff' : r.r === 'swatter' ? '#fff' : INK;
+      ctx.font = '16px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText((i + 1) + '', 40, y + 1);
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.fillText((isMe ? 'You' : r.n) + (r.r === 'swatter' ? ' · swatter' : r.a ? '' : ' · swatted') + (r.c ? '  CPU' : ''), 62, y + 1);
+      ctx.font = '16px ' + DISPLAY; ctx.textAlign = 'right'; ctx.fillText(String(r.p), W - 40, y + 1);
+    });
+    var left = Math.max(0, Math.ceil((e.until - now) / 1000));
+    ctx.fillStyle = '#fff'; ctx.font = BODY; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('Next round in ' + left, W / 2, 438);
+    button(role === 'swatter' ? 'SWITCH TO FLY' : 'SWITCH TO SWATTER', 60, 466, 240, 54, switchSide, false);
+  }
+
+  var last = 0;
+  function loop(now) {
+    var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    update(dt, now); draw(now);
+    requestAnimationFrame(loop);
+  }
+  if (document.fonts && document.fonts.load) { document.fonts.load('30px Anton').catch(function () {}); document.fonts.load('30px DelaSFX', 'バシッ').catch(function () {}); }
+  requestAnimationFrame(loop); Portal.ready();
+  // 前に選んだ側があれば、そのまま入る（選ぶのは最初の1回だけ）
+  if (role) join(role);
+})();
+</script>
+</body>
+</html>
