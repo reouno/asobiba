@@ -32,6 +32,7 @@ CONCEPT.md の「週刊少年バトル漫画誌」を形にしたもの。迷っ
 - 読者アンケート: このブラウザのプレイ回数で連載を並べ、最下位に「打ち切り寸前」。サーバーがないうちは端末ごとの集計だと明記する
 - ゲーム共通: `games/_shared/manga.css` と `games/_shared/fx.js`（WebAudio の効果音、ミュートは全ゲーム共通、M キー）。SDK は `games/_sdk/portal-sdk.js`（v2: `started()`、`reportScore(value, label)`、`onRestart(fn)`、`embedded`）
 - ポータルの中ではゲームは結果画面を出さず、スコアを送るだけ（見開きはポータルが出す）。単体で開いたときだけ自前の結果を出す
+- 対戦の連載も同じ。1回のプレイ（負けて止まるまで）が終わったらスコアを送り、見開きと再起はポータルに任せる。ラウンドが続く間の順位表や途中経過はゲームの中に出してよい（結果画面ではなく試合の一部）。空いた席は CPU が埋めてよいが、CPU は名前の横に必ず「CPU」と出し、人のふりはさせない
 - 中毒性の仕掛け: 2拍のカウントダウン、コンボ、ニアミスボーナス、レベルアップ演出、ランク（帯）、ゴースト、ライバル撃破、即リトライ（Space / Enter / タップ）、連続プレイ日数（`src/scripts/progress.ts`、localStorage のみ）
 - 題材はばかばかしくてよいが、描き方は本気（劇画の熱さで、くだらない題材を真顔で）
 - 新しい連載は frontmatter に `logline`・`sfx`・`score`・`rivals` を書き、9:16 のポスターを `public/series/<slug>.webp` に置く
@@ -54,6 +55,7 @@ CONCEPT.md の「週刊少年バトル漫画誌」を形にしたもの。迷っ
 - ゲーム本体: `games/<slug>/`。本番は `play.<ドメイン>` の別オリジンから配信し、ゲームページで Play を押したとき、またはサイト内の `#play` 付きリンクから来たときだけ iframe で読み込む
 - ゲームとポータルの連携は `games/_sdk/portal-sdk.js`（postMessage）だけを通す。ポイントやアイテム購入は将来ここに足す
 - 配信: Cloudflare Workers の静的アセット（`wrangler.jsonc` と `wrangler.play.jsonc`）
+- 対戦: `worker/index.js` の Durable Object（SQLite 版で Workers Free の範囲）。`/api/*` だけ Worker が受け、ほかは静的アセットのまま。部屋は人がつないでいる間だけ動かし、数に上限を置く。ゲームはページと同じオリジンの `/api/` に WebSocket でつなぐ
 - DB が必要になったら Supabase
 
 ## 守ること
