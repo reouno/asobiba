@@ -7,6 +7,10 @@
   <span class="stat"><b class="count">0</b><small>chapters read</small></span>
   <span class="hint"></span>
 </div>
+<script is:inline>
+  // 読んだことがある人には描画前に枠を出しておく（あとから押し下げない）
+  try { var r = JSON.parse(localStorage.getItem('asobiba:v1') || 'null'); if (r && r.plays > 0) document.currentScript.previousElementSibling.dataset.state = 'ok'; } catch (e) {}
+</script>
 <script>
   import { load, currentStreak, today } from '../scripts/progress';
   const s = load();

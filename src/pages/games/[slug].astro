@@ -36,6 +36,7 @@ const jsonLd = [
 ];
 ---
 <Base title={`${game.data.title} - Play Free Online`} description={game.data.description} image={`/og/${game.id}.png`} type="article" jsonLd={jsonLd}>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Cover</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
   <header class="series-head">
     <p class="series-no">Series No.{String(seriesNo).padStart(2, '0')}</p>
     <h1>{game.data.title}</h1>
@@ -101,6 +102,8 @@ const jsonLd = [
   }
 </script>
 <style>
+  .crumbs { font-size: 0.82rem; color: var(--muted); }
+  .crumbs a { color: var(--muted); }
   .series-head { margin: 4px 0 12px; }
   .series-no { display: inline-block; margin: 0; font-family: var(--display); letter-spacing: 0.1em; background: var(--red); color: #fff; padding: 1px 10px 0; transform: skew(-8deg); }
   h1 { margin: 6px 0 4px; }

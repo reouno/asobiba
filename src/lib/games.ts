@@ -56,11 +56,6 @@ export function thumbPath(game: Game): string {
   return game.data.thumb ?? `/series/${game.id}.webp`;
 }
 
-/** 公開から14日以内なら NEW を付ける（ビルド時点で判定） */
-export function isNew(game: Game, now = new Date()): boolean {
-  return now.getTime() - game.data.publishedAt.getTime() < 14 * 86400_000;
-}
-
 /** 今週の号数（創刊週を No.1 とする） */
 export function issueNo(now = new Date()): number {
   const start = Date.parse(`${SITE.firstIssue}T00:00:00Z`);

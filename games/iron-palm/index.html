@@ -108,7 +108,13 @@
   var combo = 0, lastHit = 0, hintTimer = 0, misses = 0;
   // 板が割れる音。間を置いた1枚目はしっかり「バキッ」、連打に入ったら母音と促音を崩していく
   // （漫画家が連打を描くときの崩し方。同じ字を2回続けない）
-  var FIRST_HIT = 'バキッ', COMBO_HIT = ['ベキッ', 'ボキッ', 'バキ', 'ベキ', 'ビキッ', 'バキッ'];
+  // 割るたびに同じ擬音を続けない。バキッ→ベキッ→ボキッ…と崩していく（遅くても速くても）
+  var HIT_SFX = ['バキッ', 'ベキッ', 'ボキッ', 'ビキッ', 'バキ', 'ベキ'], nHit = 0, lastWord = '';
+  function hitWord(n, c) {
+    var w = n === 25 ? FINAL_HIT : c >= 5 && c % 5 === 0 ? 'バキバキッ' : HIT_SFX[(nHit++) % HIT_SFX.length];
+    if (w === lastWord) w = HIT_SFX[(nHit++) % HIT_SFX.length];
+    return (lastWord = w);
+  }
   var FINAL_HIT = 'バキャアッ', MISS_SFX = ['ペチッ', 'ペシッ'];
   // 帯の基準（秒）。説明ページ（src/content/games/iron-palm.md）の表と合わせる
   var BELTS = [['Grandmaster', 14], ['Black belt', 18], ['Brown belt', 24], ['Green belt', 32], ['White belt', Infinity]];
@@ -165,7 +171,7 @@
       var now = performance.now();
       combo = now - lastHit < 700 ? combo + 1 : 1; lastHit = now;
       b.classList.remove('hint'); b.classList.add('done'); FX.smash(next);
-      sfxAt(b, next === 25 ? FINAL_HIT : combo === 1 ? FIRST_HIT : combo % 5 === 0 ? 'バキバキッ' : COMBO_HIT[(combo - 2) % COMBO_HIT.length]);
+      sfxAt(b, hitWord(next, combo));
       if (combo >= 5 && combo % 5 === 0) shake();
       next++; fill.style.width = ((next - 1) / 25 * 100) + '%';
       nextEl.textContent = next <= 25 ? next : '★';
@@ -186,7 +192,7 @@
   function countdown() {
     if (state === 'count' || state === 'play') return;
     FX.unlock(); build(); showBest();
-    next = 1; penalty = 0; combo = 0; nextEl.textContent = '1'; fill.style.width = '0'; timeEl.textContent = '0.00'; comboEl.textContent = '';
+    next = 1; penalty = 0; combo = 0; nHit = 0; lastWord = ''; nextEl.textContent = '1'; fill.style.width = '0'; timeEl.textContent = '0.00'; comboEl.textContent = '';
     titleEl.hidden = true; resultEl.hidden = true; countEl.hidden = false; state = 'count';
     Portal.started();
     // 再起は待たせない：READY → BREAK! の2拍だけ
