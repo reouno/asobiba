@@ -31,10 +31,10 @@
   var W = 360, H = 640, TOP = 64, KEY = 'the-last-fly:best';
   var INK = '#0d0d0d', RED = '#e3001b', PAPER = '#f3eee2';
   var DISPLAY = "Anton, Impact, 'Arial Narrow', sans-serif", SFXF = "DelaSFX, Anton, Impact, sans-serif";
-  // 素材（Gemini 生成のオリジナル）。swatter.webp の網の部分は 220px 角の中で中心 (110,49)、幅 76px
+  // 素材（Gemini 生成のオリジナル）。swatter.webp（220x588）の網の部分は上側の約 220px 角で、中心 (110,121)
   var flyImg = new Image(); flyImg.src = 'art/fly.webp';
   var swImg = new Image(); swImg.src = 'art/swatter.webp';
-  var SW_CX = 110, SW_CY = 49, SW_HEAD = 76, HEAD = 96, SW_SCALE = HEAD / SW_HEAD;
+  var SW_CX = 110, SW_CY = 121, SW_HEAD = 220, HEAD = 96, SW_SCALE = HEAD / SW_HEAD;
   var HALF = 44; // 当たり判定（網の半分の大きさより少し小さく。理不尽さを減らす）
 
   var scale = 1, dpr = 1;
