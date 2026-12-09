@@ -86,6 +86,8 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
     const seriesSfx = el.dataset.sfx ?? 'ドンッ';
     const rivals: Rival[] = JSON.parse(el.dataset.rivals ?? '[]');
     const fmt = (v: number) => formatScore(v, unit, decimals);
+    // ライバルの目標値は整数なので小数点以下を出さない
+    const fmtR = (v: number) => formatScore(v, unit, Number.isInteger(v) ? 0 : decimals);
     // better の向きで「v は target を超えたか」
     const beats = (v: number, target: number) => (better === 'lower' ? v < target : v > target);
     // ライバルは弱い順に並べる（lower なら記録が遅い順）
@@ -152,10 +154,10 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       if (fallen) {
         box.className = 'sp-rival is-down';
         $('.sp-rival-name').textContent = `${fallen.name} defeated!`;
-        $('.sp-rival-line').textContent = nextRival ? `Next rival: ${nextRival.name} (${fmt(nextRival.score)})` : 'Every rival in this series has fallen.';
+        $('.sp-rival-line').textContent = nextRival ? `Next rival: ${nextRival.name} (${fmtR(nextRival.score)})` : 'Every rival in this series has fallen.';
       } else if (nextRival) {
         box.className = 'sp-rival';
-        $('.sp-rival-name').textContent = `Rival: ${nextRival.name} · ${fmt(nextRival.score)} · ${fmt(Math.abs(nextRival.score - best))} to go`;
+        $('.sp-rival-name').textContent = `Rival: ${nextRival.name} · ${fmtR(nextRival.score)} · ${fmt(Math.abs(nextRival.score - best))} to go`;
         $('.sp-rival-line').textContent = `"${nextRival.line}"`;
       } else if (rivals.length) {
         box.className = 'sp-rival is-down';
