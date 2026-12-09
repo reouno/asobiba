@@ -105,8 +105,11 @@
   var app = $('app'), grid = $('grid'), nextEl = $('next'), timeEl = $('time'), bestEl = $('best'), fill = $('fill'), comboEl = $('combo');
   var titleEl = $('title'), countEl = $('countdown'), resultEl = $('result');
   var KEY = 'iron-palm:best', next = 1, t0 = 0, penalty = 0, raf = 0, state = 'title';
-  var combo = 0, lastHit = 0, hintTimer = 0;
-  var HIT_SFX = ['バキッ', 'バキィ', 'メキッ', 'ドガッ', 'バギャ'];
+  var combo = 0, lastHit = 0, hintTimer = 0, misses = 0;
+  // 板が割れる音。間を置いた1枚目はしっかり「バキッ」、連打に入ったら母音と促音を崩していく
+  // （漫画家が連打を描くときの崩し方。同じ字を2回続けない）
+  var FIRST_HIT = 'バキッ', COMBO_HIT = ['ベキッ', 'ボキッ', 'バキ', 'ベキ', 'ビキッ', 'バキッ'];
+  var FINAL_HIT = 'バキャアッ', MISS_SFX = ['ペチッ', 'ペシッ'];
   // 帯の基準（秒）。説明ページ（src/content/games/iron-palm.md）の表と合わせる
   var BELTS = [['Grandmaster', 14], ['Black belt', 18], ['Brown belt', 24], ['Green belt', 32], ['White belt', Infinity]];
 
@@ -162,7 +165,7 @@
       var now = performance.now();
       combo = now - lastHit < 700 ? combo + 1 : 1; lastHit = now;
       b.classList.remove('hint'); b.classList.add('done'); FX.smash(next);
-      sfxAt(b, HIT_SFX[(Math.random() * HIT_SFX.length) | 0]);
+      sfxAt(b, next === 25 ? FINAL_HIT : combo === 1 ? FIRST_HIT : combo % 5 === 0 ? 'バキバキッ' : COMBO_HIT[(combo - 2) % COMBO_HIT.length]);
       if (combo >= 5 && combo % 5 === 0) shake();
       next++; fill.style.width = ((next - 1) / 25 * 100) + '%';
       nextEl.textContent = next <= 25 ? next : '★';
@@ -174,6 +177,8 @@
       b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss');
       setTimeout(function () { b.classList.remove('miss'); }, 260);
       floatText(b, '+0.5s'); FX.miss();
+      // まちがえた板は割れずに手のひらが跳ね返る
+      sfxAt(b, MISS_SFX[(misses++) % MISS_SFX.length]);
       if (navigator.vibrate) navigator.vibrate(30);
     }
   }

@@ -21,6 +21,11 @@ export function gamePath(slug: string): string {
   return `/games/${slug}/`;
 }
 
+/** サイト内の導線用。連載ページを開いた瞬間にゲームが始まる（Read & Play を押す1タップを省く） */
+export function playPath(slug: string): string {
+  return `${gamePath(slug)}#play`;
+}
+
 export function absolute(path: string, site: URL | undefined): string {
   return new URL(path, site ?? 'https://example.com').toString();
 }

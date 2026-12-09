@@ -5,19 +5,18 @@
  * 全読者の集計に切り替えるときは、票数の取得部分だけを差し替える。
  */
 import type { Game } from '../lib/games';
-import { gamePath, thumbPath } from '../lib/games';
+import { playPath } from '../lib/games';
 interface Props { games: Game[] }
 const { games } = Astro.props;
 ---
 <section class="poll" id="poll" aria-labelledby="poll-title">
   <h2 id="poll-title"><span class="tag-title"><span>Reader Poll</span></span></h2>
-  <p class="rules">Every chapter you play is a vote. The series at the bottom goes on the chopping block.</p>
+  <p class="rules">Every chapter you play is a vote. Last place gets the axe.</p>
   <ol class="ranks">
     {games.map((g, i) => (
       <li class="rank" data-slug={g.id} data-order={i}>
         <span class="pos">{i + 1}</span>
-        <img src={thumbPath(g)} alt="" width="48" height="64" loading="lazy" decoding="async" />
-        <a href={gamePath(g.id)} class="name">{g.data.title}</a>
+        <a href={playPath(g.id)} class="name">{g.data.title}</a>
         <span class="votes"><b>0</b> votes</span>
         <span class="axe" hidden>ON THE CHOPPING BLOCK</span>
       </li>
@@ -48,13 +47,14 @@ const { games } = Astro.props;
   .rules { margin: -4px 0 12px; font-weight: 700; }
   .ranks { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .rank {
-    position: relative; display: grid; grid-template-columns: 44px 48px 1fr auto; align-items: center; gap: 10px;
-    background: #fff; border: 3px solid var(--ink); padding: 6px 10px 6px 6px; box-shadow: var(--shadow);
+    position: relative; display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px;
+    background: #fff; border: 3px solid var(--ink); padding: 10px 12px 10px 6px; box-shadow: var(--shadow);
   }
   .pos { font-family: var(--display); font-size: 2.1rem; line-height: 1; text-align: center; }
   .rank:first-child .pos { color: var(--red); }
-  .rank img { width: 48px; height: 64px; object-fit: cover; border: 2px solid var(--ink); }
   .name { font-family: var(--display); font-weight: 400; font-size: 1.3rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+  /* 行のどこを押しても連載に入れる */
+  .name::after { content: ''; position: absolute; inset: 0; }
   .votes { font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
   .votes b { font-family: var(--display); font-weight: 400; font-size: 1.3rem; }
   .is-bottom { background: #fff var(--tone-dark); }

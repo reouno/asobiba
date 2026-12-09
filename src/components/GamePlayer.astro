@@ -1,7 +1,7 @@
 ---
 /*
  * 連載ページのプレイ枠。
- * - ゲーム本体（iframe）は「Read & Play」を押すまで一切読み込まない
+ * - ゲーム本体（iframe）は「Read & Play」を押すまで一切読み込まない。サイト内のリンク（#play 付き）から来たときだけ、開いた瞬間に始める
  * - 1回終わるごとに、誌面側で「見開き」の結果を出す（擬音・自分のゴースト・ライバル・編集長）
  * - 「Rise again（再起）」で iframe を読み直さずに即座に次の回を始める（Portal.onRestart）
  */
@@ -70,7 +70,14 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
   type PortalMsg = { source: 'portal-sdk'; type: string; value?: number; label?: string };
   type Rival = { name: string; score: number; line: string };
 
-  const DEFEAT_SFX = ['ドンッ', 'グシャッ', 'ズドン', 'ガーン'];
+  // 見開きの擬音。負けは「ガーン」系の落胆、更新は「ドドン」系。前回と同じ音は続けない
+  const DEFEAT_SFX = ['ガーン', 'ズーン', 'ガガーン'];
+  const BEST_SFX = ['ドドン', 'ゴゴゴゴ', 'ドンッ'];
+  let lastSfx = '';
+  const fresh = (list: string[]) => {
+    const pool = list.filter((s) => s !== lastSfx);
+    return (lastSfx = pick(pool.length ? pool : list));
+  };
 
   for (const el of document.querySelectorAll<HTMLElement>('.player')) {
     const stage = el.querySelector<HTMLElement>('.stage')!;
@@ -98,7 +105,8 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
 
     const send = (type: string) => frame?.contentWindow?.postMessage({ source: 'portal', type }, expected);
 
-    el.querySelector('.play')!.addEventListener('click', () => {
+    const playBtn = el.querySelector<HTMLButtonElement>('.play')!;
+    playBtn.addEventListener('click', () => {
       frame = document.createElement('iframe');
       frame.src = el.dataset.src!;
       frame.title = el.dataset.title!;
@@ -110,6 +118,9 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
       frame.focus({ preventScroll: true });
     });
+
+    // 目次や表紙から来たら、もう一度 Play を押させない
+    if (location.hash === '#play') playBtn.click();
 
     el.querySelector('.fs')!.addEventListener('click', () => {
       if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
@@ -135,7 +146,7 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       const nextRival = rivals.find((r) => !beats(best, r.score));
 
       spread.classList.toggle('is-best', isBest);
-      $('.sp-sfx').textContent = isBest ? (first ? seriesSfx : 'ゴゴゴゴ') : pick(DEFEAT_SFX);
+      $('.sp-sfx').textContent = isBest ? (first ? seriesSfx : fresh(BEST_SFX)) : fresh(DEFEAT_SFX);
       $('.sp-head').textContent = first ? 'First record' : isBest ? 'New record!' : 'Not good enough';
       $('.sp-score').textContent = fmt(v);
       $('.sp-label').textContent = label;
