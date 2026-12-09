@@ -76,7 +76,11 @@ main への push はそのまま試用環境（https://asobiba.surpassone.worker
 
 レビューの物差しを足したくなったら、スキルではなく CONCEPT.md かこのファイルに書く。実装とレビューが別のものを読んでいると、いつまでも通らない。
 
-CONCEPT.md を変える PR は、ユーザーが頼んだ変更か、了承を得た変更だけをマージする。レビューの物差しは main の版を使う。
+次を変える PR は、ユーザーが頼んだ変更か、了承を得た変更だけをマージする。レビューの物差しと手順は main の版を使う。
+
+- CONCEPT.md
+- この CLAUDE.md の「開発フロー」と「確認が要ること」
+- `.claude/skills/review/SKILL.md`
 
 ## 確認が要ること
 
