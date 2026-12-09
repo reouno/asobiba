@@ -58,7 +58,8 @@ const { games } = Astro.props;
   .votes { font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
   .votes b { font-family: var(--display); font-weight: 400; font-size: 1.3rem; }
   .is-bottom { background: #fff var(--tone-dark); }
-  .is-bottom .name { color: var(--ink); background: #fff; padding: 0 4px; }
+  .is-bottom .name, .is-bottom .votes { color: var(--ink); background: #fff; padding: 0 4px; }
+  .is-bottom .votes { margin-top: 14px; }
   .axe {
     position: absolute; right: 10px; top: -12px; font-family: var(--display); letter-spacing: 0.06em; font-size: 0.85rem;
     color: #fff; background: var(--red); border: 2px solid var(--ink); padding: 0 8px; transform: rotate(-3deg);

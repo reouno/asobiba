@@ -15,6 +15,7 @@
     const streak = currentStreak(s);
     el.querySelector('.streak')!.textContent = String(streak);
     el.querySelector('.count')!.textContent = String(s.plays);
+    el.querySelector('.count + small')!.textContent = s.plays === 1 ? 'chapter read' : 'chapters read';
     const hint = el.querySelector<HTMLElement>('.hint')!;
     hint.textContent = s.lastDay && streak > 0 && s.lastDay === today()
       ? "Today's chapter is in. The Editor grudgingly approves."

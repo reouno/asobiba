@@ -104,7 +104,9 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       frame.allow = 'fullscreen; autoplay; gamepad';
       gate.replaceWith(frame);
       tools.hidden = false;
-      frame.focus();
+      // スマホでは盤面が画面に収まるよう、遊ぶ場所を画面の上端に合わせる
+      stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      frame.focus({ preventScroll: true });
     });
 
     el.querySelector('.fs')!.addEventListener('click', () => {
@@ -119,7 +121,7 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
     rise.addEventListener('click', () => {
       hideSpread();
       send('restart');
-      frame?.focus();
+      frame?.focus({ preventScroll: true });
     });
 
     function showResult(v: number, label: string) {

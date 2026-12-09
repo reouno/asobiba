@@ -61,7 +61,7 @@
   })();
 
   var state = 'title', best = 0, last = 0, count = 0, countIdx = 0;
-  var p, swats, sugars, pops, splats, t, score, spawnAcc, sugarAcc, level, shake, flash, keys = {}, newBest, prevBest;
+  var nSwat = 0, p, swats, sugars, pops, splats, t, score, spawnAcc, sugarAcc, level, shake, flash, keys = {}, newBest, prevBest;
   try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
 
   var muteBtn = document.getElementById('mute');
@@ -72,7 +72,7 @@
   function reset() {
     p = { x: W / 2, y: H * 0.72, tx: W / 2, ty: H * 0.72, ang: -Math.PI / 2, vx: 0, vy: 0, dead: false };
     swats = []; sugars = []; pops = []; splats = [];
-    t = 0; score = 0; spawnAcc = 0.6; sugarAcc = 0; level = 1; shake = 0; flash = 0; newBest = false;
+    t = 0; score = 0; spawnAcc = 1.3; nSwat = 0; sugarAcc = 0; level = 1; shake = 0; flash = 0; newBest = false;
   }
   function begin() {
     if (state === 'count' || state === 'play') return;
@@ -113,10 +113,12 @@
 
   // ---- ハエたたき ----
   function spawnSwat() {
-    var aim = Math.random() < 0.55;
+    // 最初の2本は狙わず、警告も長め（いきなり即死させない。負けるのは慣れてから）
+    nSwat++;
+    var aim = nSwat > 2 && Math.random() < 0.55;
     var x = aim ? p.x + (Math.random() - 0.5) * 60 : 30 + Math.random() * (W - 60);
     var y = aim ? p.y + (Math.random() - 0.5) * 60 : TOP + 40 + Math.random() * (H - TOP - 70);
-    var warn = Math.max(0.45, 0.9 - (level - 1) * 0.07);
+    var warn = Math.max(0.45, 0.9 - (level - 1) * 0.07) + (nSwat <= 3 ? 0.3 : 0);
     swats.push({ x: clampX(x), y: clampY(y), ang: Math.random() * Math.PI * 2, warn: warn, t: 0, hit: false, near: false });
   }
   function underHead(s, x, y, pad) {
@@ -236,7 +238,7 @@
       ctx.translate(Math.sin(now / 37) * 0.8, Math.cos(now / 29) * 0.8);
       ctx.rotate(p.ang + Math.PI / 2); ctx.scale(1 + Math.sin(now / 18) * 0.06, 1);
     }
-    if (flyImg.complete && flyImg.naturalWidth) ctx.drawImage(flyImg, -size / 2, -size / 2, size, size);
+    if (flyImg.complete && flyImg.naturalWidth) { var fh = size * flyImg.naturalHeight / flyImg.naturalWidth; ctx.drawImage(flyImg, -size / 2, -fh / 2, size, fh); }
     else { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill(); }
     ctx.restore();
   }
@@ -307,7 +309,11 @@
   if (document.fonts && document.fonts.load) { document.fonts.load('30px Anton').catch(function () {}); document.fonts.load('30px DelaSFX', 'バシッ').catch(function () {}); }
   requestAnimationFrame(loop); Portal.ready();
   // ポータルでは「Read & Play」を押した時点で始まる
-  if (Portal.embedded) begin();
+  if (Portal.embedded) {
+    // 絵が届く前に始めると黒丸のハエで遊ばせることになるので、読み込みを待つ（最大1.5秒）
+    var waitImg = function (im) { return im.complete ? Promise.resolve() : new Promise(function (r) { im.onload = im.onerror = r; }); };
+    Promise.race([Promise.all([waitImg(flyImg), waitImg(swImg)]), new Promise(function (r) { setTimeout(r, 1500); })]).then(begin);
+  }
 })();
 </script>
 </body>
