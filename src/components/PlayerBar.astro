@@ -9,7 +9,7 @@
 </div>
 <script is:inline>
   // 読んだことがある人には描画前に枠を出しておく（あとから押し下げない）
-  try { var r = JSON.parse(localStorage.getItem('asobiba:v1') || 'null'); if (r && r.plays > 0) document.currentScript.previousElementSibling.dataset.state = 'ok'; } catch (e) {}
+  (function (el) { try { var r = JSON.parse(localStorage.getItem('asobiba:v1') || 'null'); if (r && r.plays > 0) el.dataset.state = 'ok'; } catch (e) {} })(document.currentScript.previousElementSibling);
 </script>
 <script>
   import { load, currentStreak, today } from '../scripts/progress';
@@ -33,7 +33,8 @@
   .stat { display: inline-flex; gap: 5px; align-items: baseline; }
   .stat b { font-family: var(--display); font-weight: 400; font-size: 1.7rem; line-height: 1; color: var(--red); }
   .stat small { font-weight: 700; }
-  .hint { font-size: 0.85rem; font-weight: 600; }
+  /* ヒントは後から入るので、最初から1行ぶんの場所を取っておく */
+  .hint { font-size: 0.85rem; font-weight: 600; flex-basis: 100%; min-height: 1.3em; }
   /* まだ1話も読んでいない人には出さない（伝えることがない） */
   .reader[data-state='new'] { display: none; }
 </style>

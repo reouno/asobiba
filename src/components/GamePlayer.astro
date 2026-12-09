@@ -120,7 +120,8 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
     });
 
     // 目次や表紙から来たら、もう一度 Play を押させない
-    if (location.hash === '#play') playBtn.click();
+    // 使ったら #play を消す（再読み込みや戻る、URL の共有で勝手に始まって票が増えないように）
+    if (location.hash === '#play') { history.replaceState(history.state, '', location.pathname + location.search); playBtn.click(); }
 
     el.querySelector('.fs')!.addEventListener('click', () => {
       if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});

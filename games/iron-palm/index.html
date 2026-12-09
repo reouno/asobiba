@@ -106,8 +106,6 @@
   var titleEl = $('title'), countEl = $('countdown'), resultEl = $('result');
   var KEY = 'iron-palm:best', next = 1, t0 = 0, penalty = 0, raf = 0, state = 'title';
   var combo = 0, lastHit = 0, hintTimer = 0, misses = 0;
-  // 板が割れる音。間を置いた1枚目はしっかり「バキッ」、連打に入ったら母音と促音を崩していく
-  // （漫画家が連打を描くときの崩し方。同じ字を2回続けない）
   // 割るたびに同じ擬音を続けない。バキッ→ベキッ→ボキッ…と崩していく（遅くても速くても）
   var HIT_SFX = ['バキッ', 'ベキッ', 'ボキッ', 'ビキッ', 'バキ', 'ベキ'], nHit = 0, lastWord = '';
   function hitWord(n, c) {

@@ -66,6 +66,7 @@
   var SLAM_SFX = ['バシッ', 'ベシッ', 'ビシッ', 'ベシッ', 'バシッ', 'バンッ'], nSlam = 0, lastSlamT = -9;
   var DODGE_SFX = ['ヒョイッ', 'スッ', 'ヒュッ'], nDodge = 0;
   var SIP_SFX = ['チュッ', 'ペロッ', 'チュウ'], nSip = 0;
+  var LEVEL_SFX = ['ゴゴゴゴ', 'ドドドド', 'ゴゴゴゴゴ', 'ズズズズ', 'ドドドドド'];
   var SPLAT_SFX = ['グシャッ', 'ベチャッ', 'ペシャッ'], lastSplat = -1;
   try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
 
@@ -136,7 +137,7 @@
   function update(dt) {
     t += dt; score += dt * 10;
     var lv = 1 + Math.floor(t / 15);
-    if (lv > level) { level = lv; FX.levelUp(); popText(W / 2, 170, level >= 4 ? 'ドドドドド' : 'ゴゴゴゴ', { size: 44, life: 1.2 }); popText(W / 2, 220, 'Level ' + level, { size: 34, sfx: false, life: 1.2 }); flash = 0.2; }
+    if (lv > level) { level = lv; FX.levelUp(); popText(W / 2, 170, LEVEL_SFX[(level - 2) % LEVEL_SFX.length], { size: 44, life: 1.2 }); popText(W / 2, 220, 'Level ' + level, { size: 34, sfx: false, life: 1.2 }); flash = 0.2; }
 
     // 移動
     var sp = 300;
