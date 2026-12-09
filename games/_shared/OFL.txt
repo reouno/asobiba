@@ -1,11 +1,7 @@
-Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+This directory bundles two fonts under the SIL Open Font License 1.1.
+- Anton: Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+- Dela Gothic One (subset: Latin, katakana, punctuation): Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/DelaGothic)
 
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
-
-
------------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 -----------------------------------------------------------
 

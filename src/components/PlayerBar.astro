@@ -1,31 +1,33 @@
 ---
-// 連続プレイ日数と遊んだ回数。記録がないときは「今日から始めよう」を出す
+// 読者カード：連続で読んだ日数と、読んだ話数（＝人気投票の票数）
 ---
-<div class="pbar panel" data-state="new">
-  <span class="chip flame"><span aria-hidden="true">🔥</span> <b class="streak">0</b> day streak</span>
-  <span class="chip plays"><span aria-hidden="true">🎮</span> <b class="count">0</b> plays</span>
-  <span class="hint">Play one game a day to keep your streak!</span>
+<div class="reader panel" data-state="new">
+  <span class="label">READER CARD</span>
+  <span class="stat"><b class="streak">0</b><small>day streak</small></span>
+  <span class="stat"><b class="count">0</b><small>chapters read</small></span>
+  <span class="hint">Read one chapter a day or your streak gets cancelled.</span>
 </div>
 <script>
   import { load, currentStreak, today } from '../scripts/progress';
   const s = load();
-  const el = document.querySelector<HTMLElement>('.pbar');
+  const el = document.querySelector<HTMLElement>('.reader');
   if (el && s.plays > 0) {
     const streak = currentStreak(s);
     el.querySelector('.streak')!.textContent = String(streak);
     el.querySelector('.count')!.textContent = String(s.plays);
     const hint = el.querySelector<HTMLElement>('.hint')!;
     hint.textContent = s.lastDay && streak > 0 && s.lastDay === today()
-      ? 'Streak saved for today. Nice!'
-      : streak > 0 ? 'Play today to keep it going!' : 'Start a new streak today!';
+      ? "Today's chapter is in. The Editor grudgingly approves."
+      : streak > 0 ? 'Read today or your streak gets cancelled.' : 'Streak cancelled. Start a new one today.';
     el.dataset.state = 'ok';
   }
 </script>
 <style>
-  .pbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 10px 14px; margin: 14px 0 4px; }
-  .chip { display: inline-flex; gap: 4px; align-items: center; border: 2px solid var(--ink); border-radius: 999px; padding: 1px 10px; font-size: 0.85rem; background: #fff; }
-  .flame { background: #ffe1c2; }
-  .plays { background: var(--sky-soft); }
-  .hint { font-size: 0.85rem; color: var(--muted); }
-  .pbar[data-state='new'] .plays { display: none; }
+  .reader { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 14px; margin: 18px 0 4px; background: #fff var(--tone); }
+  .label { font-family: var(--display); letter-spacing: 0.08em; background: var(--ink); color: #fff; padding: 1px 10px 0; }
+  .stat { display: inline-flex; gap: 5px; align-items: baseline; }
+  .stat b { font-family: var(--display); font-weight: 400; font-size: 1.7rem; line-height: 1; color: var(--red); }
+  .stat small { font-weight: 700; }
+  .hint { font-size: 0.85rem; font-weight: 600; }
+  .reader[data-state='new'] .stat { display: none; }
 </style>

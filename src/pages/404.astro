@@ -1,16 +1,17 @@
 ---
 import Base from '../layouts/Base.astro';
-import Mascot from '../components/Mascot.astro';
+import Editor from '../components/Editor.astro';
 ---
 <Base title="Page not found" description="The page you were looking for does not exist." noindex>
   <div class="lost panel">
-    <Mascot size={130} mood="oops" eager />
-    <h1>Oops! This page wandered off.</h1>
-    <p class="muted">The link may be broken, or the game moved somewhere else.</p>
-    <a class="btn" href="/">Back to the games</a>
+    <p class="sfx big" aria-hidden="true">シーン</p>
+    <h1>This page got cancelled.</h1>
+    <Editor mood="rage" size={120} line="Wrong page! Get back to the cover before I cancel YOU." eager />
+    <a class="btn" href="/">Back to the cover</a>
   </div>
 </Base>
 <style>
-  .lost { text-align: center; max-width: 520px; margin: 32px auto; }
-  .lost h1 { font-size: 1.5rem; }
+  .lost { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 560px; margin: 32px auto; }
+  .big { font-size: 4rem; transform: rotate(-6deg); }
+  .lost h1 { font-size: 2.2rem; margin: 0; }
 </style>

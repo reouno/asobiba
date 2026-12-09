@@ -2,11 +2,13 @@
 import Base from '../layouts/Base.astro';
 import { SITE } from '../site.config';
 ---
-<Base title="About" description={`About ${SITE.name}, a collection of free games you can play right in your browser.`}>
-  <h1>About {SITE.name}</h1>
-  <p>{SITE.name} is a collection of free games you can play right in your browser. No install, no account.</p>
+<Base title="About" description={`About ${SITE.masthead}, a weekly battle-manga magazine of free games you play right in your browser.`}>
+  <h1>About {SITE.masthead}</h1>
+  <p>{SITE.masthead} is a weekly battle-manga magazine you play. Every game is a series, drawn with full battle-manga seriousness, even when the hero is a housefly. All series are free and run right in your browser. No install, no account.</p>
+  <p>Lose, rise again, beat the rivals. Every chapter you play is a vote in the reader poll, and the series at the bottom goes on the chopping block.</p>
+  <p>Every series, character and illustration here is an original work.</p>
   <h2>Supported devices</h2>
-  <p>Games are tested on the latest Chrome, Safari, Edge and Firefox. Each game is labeled "Mobile", "PC (keyboard)" or "Mobile &amp; PC".</p>
+  <p>Games are tested on the latest Chrome, Safari, Edge and Firefox. Each series is labeled "Mobile", "PC (keyboard)" or "Mobile &amp; PC".</p>
   <h2>Contact</h2>
   <p>(Operator name and contact go here.)</p>
 </Base>

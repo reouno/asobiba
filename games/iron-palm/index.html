@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Iron Palm 25</title>
+<link rel="stylesheet" href="../_shared/manga.css">
+<style>
+  /* 道場：生成りの紙に薄い集中線。板は木目、数字は擬音と同じ極太書体 */
+  body {
+    background:
+      repeating-conic-gradient(from 0deg at 50% 55%, rgb(0 0 0 / .07) 0deg 1.5deg, transparent 1.5deg 7deg),
+      var(--paper);
+  }
+  #app { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; }
+  #app.shake { animation: shake .25s; }
+  #hud { width: min(94vw, 60vh); display: flex; align-items: stretch; background: var(--ink); color: #fff; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--red); }
+  #hud > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 6px 2px; font-variant-numeric: tabular-nums; }
+  #hud small { font-family: var(--display); letter-spacing: .1em; font-size: 11px; color: #bbb; }
+  #hud b { font-family: var(--display); font-weight: 400; font-size: 26px; line-height: 1; }
+  #hud .next-box { background: var(--red); }
+  #hud .next-box small { color: #fff; }
+  #hud .next-box b { font-size: 32px; }
+  #bar { width: min(94vw, 60vh); height: 10px; background: #fff; border: 3px solid var(--ink); }
+  #fill { height: 100%; width: 0; background: var(--red); transition: width .1s; }
+  #grid { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(94vw, 60vh); aspect-ratio: 1; }
+  .tile {
+    position: relative; padding: 0; cursor: pointer; border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
+    background:
+      repeating-linear-gradient(6deg, rgb(90 50 20 / .16) 0 2px, transparent 2px 8px),
+      linear-gradient(180deg, #edcf98, #cf9f5a);
+    color: var(--ink); font-family: var(--sfx); font-size: clamp(18px, 6vmin, 34px); line-height: 1;
+  }
+  .tile:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  /* 割れた板：左右に吹き飛ぶ2枚の破片を残して、跡は網点の穴 */
+  .tile.done { color: transparent; background: var(--tone), rgb(0 0 0 / .06); border-color: rgb(0 0 0 / .25); border-style: dashed; box-shadow: none; }
+  .tile.done::before, .tile.done::after {
+    content: ''; position: absolute; top: -3px; bottom: -3px; width: 52%; border: 3px solid var(--ink);
+    background: repeating-linear-gradient(6deg, rgb(90 50 20 / .16) 0 2px, transparent 2px 8px), linear-gradient(180deg, #edcf98, #cf9f5a);
+    animation: fly-l .45s cubic-bezier(.2,.7,.4,1) forwards;
+  }
+  .tile.done::before { left: -3px; clip-path: polygon(0 0, 100% 0, 80% 30%, 100% 55%, 75% 80%, 100% 100%, 0 100%); }
+  .tile.done::after { right: -3px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 25% 80%, 0 55%, 20% 30%); animation-name: fly-r; }
+  @keyframes fly-l { to { transform: translate(-40%, 30%) rotate(-35deg); opacity: 0; } }
+  @keyframes fly-r { to { transform: translate(40%, 35%) rotate(30deg); opacity: 0; } }
+  .tile.miss { animation: shake .25s; background: var(--red); color: #fff; }
+  .tile.hint { animation: glow .8s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 4px var(--red); } }
+  .pop-sfx { position: absolute; z-index: 6; font-size: clamp(22px, 8vmin, 40px); animation: slam .3s cubic-bezier(.2,1.4,.4,1) both, fade .5s .25s forwards; }
+  @keyframes fade { to { opacity: 0; } }
+  .float { position: absolute; z-index: 6; font-family: var(--display); font-size: 20px; color: #fff; -webkit-text-stroke: 5px var(--red); paint-order: stroke fill; pointer-events: none; animation: floatup .7s ease-out forwards; }
+  #combo { position: absolute; top: 6%; left: 50%; transform: translateX(-50%) rotate(-4deg); font-family: var(--display); font-size: 34px; white-space: nowrap; z-index: 8; pointer-events: none; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; }
+  #combo:empty { display: none; }
+  #combo.pop { animation: combo .3s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes combo { from { transform: translateX(-50%) rotate(-4deg) scale(1.7); } }
+  #title h1 { margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(44px, 13vmin, 72px); line-height: .95; text-transform: uppercase; }
+  #title p { margin: 6px 0 0; font-weight: 800; }
+  #count { font-family: var(--display); font-size: 92px; text-transform: uppercase; --r: -6deg; }
+  #count.pop { animation: slam .3s cubic-bezier(.2,1.4,.4,1) both; }
+  #result .belt { font-family: var(--display); font-size: 40px; color: var(--red); text-transform: uppercase; }
+  #result .time { font-family: var(--display); font-size: 40px; margin: 2px 0; }
+  #result .sub { margin: 0 0 6px; font-weight: 700; max-width: 280px; }
+  .dim { background: rgb(13 13 13 / .55); }
+  #mute { position: absolute; top: 10px; right: 10px; z-index: 30; }
+  .key { font-size: 13px; margin: 0; font-weight: 800; color: #fff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <button id="mute" class="icon-btn" aria-label="Sound on/off">🔊</button>
+  <div id="hud">
+    <div class="next-box"><small>BOARD</small><b id="next">1</b></div>
+    <div><small>TIME</small><b id="time">0.00</b></div>
+    <div><small>BEST</small><b id="best">-</b></div>
+  </div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="grid"></div>
+  <div id="combo"></div>
+
+  <div id="title" class="overlay dim" hidden>
+    <div class="card pop">
+      <h1>Iron<br>Palm 25</h1>
+      <p>Smash the boards 1 → 25. Fast.</p>
+    </div>
+    <button id="startBtn" class="btn">▶ Start</button>
+    <p class="key">Space / Enter works too</p>
+  </div>
+  <div id="countdown" class="overlay" hidden><div id="count" class="outline"></div></div>
+  <div id="result" class="overlay dim" hidden>
+    <div class="card pop">
+      <div id="r-editor"></div>
+      <div class="belt"></div>
+      <div class="time"></div>
+      <p class="sub"></p>
+    </div>
+    <button id="retryBtn" class="btn">↻ Rise again</button>
+  </div>
+</div>
+<script src="../_sdk/portal-sdk.js"></script>
+<script src="../_shared/fx.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var app = $('app'), grid = $('grid'), nextEl = $('next'), timeEl = $('time'), bestEl = $('best'), fill = $('fill'), comboEl = $('combo');
+  var titleEl = $('title'), countEl = $('countdown'), resultEl = $('result');
+  var KEY = 'iron-palm:best', next = 1, t0 = 0, penalty = 0, raf = 0, state = 'title';
+  var combo = 0, lastHit = 0, hintTimer = 0;
+  var HIT_SFX = ['バキッ', 'バキィ', 'メキッ', 'ドガッ', 'バギャ'];
+  // 帯の基準（秒）。説明ページ（src/content/games/iron-palm.md）の表と合わせる
+  var BELTS = [['Grandmaster', 14], ['Black belt', 18], ['Brown belt', 24], ['Green belt', 32], ['White belt', Infinity]];
+
+  $('mute').textContent = FX.isMuted() ? '🔇' : '🔊';
+  $('mute').addEventListener('click', function () { $('mute').textContent = FX.toggleMute() ? '🔇' : '🔊'; });
+
+  function readBest() { try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; } }
+  function writeBest(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
+  function showBest() { var b = readBest(); bestEl.textContent = b ? b.toFixed(2) : '-'; }
+  function elapsed() { return (performance.now() - t0) / 1000 + penalty; }
+  function tick() { timeEl.textContent = elapsed().toFixed(2); raf = requestAnimationFrame(tick); }
+
+  function build() {
+    var nums = []; for (var i = 1; i <= 25; i++) nums.push(i);
+    for (var j = nums.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var tmp = nums[j]; nums[j] = nums[k]; nums[k] = tmp; }
+    grid.innerHTML = '';
+    nums.forEach(function (n) {
+      var b = document.createElement('button'); b.className = 'tile'; b.textContent = n; b.dataset.n = n;
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); hit(b); });
+      grid.appendChild(b);
+    });
+  }
+  function center(b) {
+    var r = b.getBoundingClientRect(), g = grid.getBoundingClientRect();
+    return { x: r.left - g.left + r.width / 2, y: r.top - g.top + r.height / 2, w: r.width };
+  }
+  function sfxAt(b, text) {
+    var c = center(b), s = document.createElement('span');
+    s.className = 'sfx pop-sfx'; s.textContent = text;
+    s.style.left = c.x - c.w * 0.6 + 'px'; s.style.top = c.y - c.w * 0.75 + 'px';
+    s.style.setProperty('--r', (Math.random() * 30 - 15).toFixed(0) + 'deg');
+    grid.appendChild(s); setTimeout(function () { s.remove(); }, 800);
+  }
+  function floatText(b, text) {
+    var c = center(b), f = document.createElement('span');
+    f.className = 'float'; f.textContent = text;
+    f.style.left = c.x - c.w / 2 + 4 + 'px'; f.style.top = c.y - c.w / 2 - 6 + 'px';
+    grid.appendChild(f); setTimeout(function () { f.remove(); }, 700);
+  }
+  function shake() { app.classList.remove('shake'); void app.offsetWidth; app.classList.add('shake'); }
+  function scheduleHint() {
+    // 3秒迷ったら次の板をそっと光らせる（イライラさせない）
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () {
+      var t = grid.querySelector('[data-n="' + next + '"]'); if (t && state === 'play') t.classList.add('hint');
+    }, 3000);
+  }
+
+  function hit(b) {
+    FX.unlock();
+    if (state !== 'play' || b.classList.contains('done')) return;
+    if (Number(b.dataset.n) === next) {
+      var now = performance.now();
+      combo = now - lastHit < 700 ? combo + 1 : 1; lastHit = now;
+      b.classList.remove('hint'); b.classList.add('done'); FX.smash(next);
+      sfxAt(b, HIT_SFX[(Math.random() * HIT_SFX.length) | 0]);
+      if (combo >= 5 && combo % 5 === 0) shake();
+      next++; fill.style.width = ((next - 1) / 25 * 100) + '%';
+      nextEl.textContent = next <= 25 ? next : '★';
+      comboEl.textContent = combo >= 3 ? combo + ' HIT COMBO' : '';
+      if (combo >= 3) { comboEl.classList.remove('pop'); void comboEl.offsetWidth; comboEl.classList.add('pop'); }
+      if (next > 25) finish(); else scheduleHint();
+    } else {
+      penalty += 0.5; combo = 0; comboEl.textContent = '';
+      b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss');
+      setTimeout(function () { b.classList.remove('miss'); }, 260);
+      floatText(b, '+0.5s'); FX.miss();
+      if (navigator.vibrate) navigator.vibrate(30);
+    }
+  }
+
+  function countdown() {
+    if (state === 'count' || state === 'play') return;
+    FX.unlock(); build(); showBest();
+    next = 1; penalty = 0; combo = 0; nextEl.textContent = '1'; fill.style.width = '0'; timeEl.textContent = '0.00'; comboEl.textContent = '';
+    titleEl.hidden = true; resultEl.hidden = true; countEl.hidden = false; state = 'count';
+    Portal.started();
+    // 再起は待たせない：READY → BREAK! の2拍だけ
+    var steps = ['Ready', 'Break!'], i = 0, c = $('count');
+    (function step() {
+      c.textContent = steps[i]; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
+      FX.count(i === steps.length - 1);
+      if (i === steps.length - 1) { setTimeout(start, 280); return; }
+      i++; setTimeout(step, 420);
+    })();
+  }
+  function start() {
+    countEl.hidden = true; state = 'play'; t0 = performance.now(); lastHit = 0;
+    cancelAnimationFrame(raf); tick(); scheduleHint();
+  }
+  function finish() {
+    state = 'result'; cancelAnimationFrame(raf); clearTimeout(hintTimer);
+    var t = Math.round(elapsed() * 100) / 100; timeEl.textContent = t.toFixed(2);
+    var prev = readBest(), isBest = !prev || t < prev;
+    if (isBest) writeBest(t);
+    showBest(); shake(); FX.ko();
+    var belt = BELTS.filter(function (r) { return t < r[1]; })[0];
+    Portal.reportScore(t, belt[0]); Portal.complete();
+    // ポータルの中なら結果の見開きはポータルが出す
+    if (Portal.embedded) return;
+    var card = resultEl.querySelector('.card');
+    $('r-editor').innerHTML = FX.editor(isBest ? 'smirk' : 'rage', 90);
+    card.querySelector('.belt').textContent = (isBest ? 'New record · ' : '') + belt[0];
+    card.querySelector('.time').textContent = t.toFixed(2) + ' s';
+    var sub = isBest ? (prev ? 'Your ghost is ' + (prev - t).toFixed(2) + ' s behind you.' : 'Your ghost is born.') : 'Your ghost beat you by ' + (t - prev).toFixed(2) + ' s.';
+    var idx = BELTS.indexOf(belt);
+    if (idx > 0) sub += ' ' + BELTS[idx - 1][0] + ' is under ' + BELTS[idx - 1][1] + ' s.';
+    card.querySelector('.sub').textContent = sub;
+    setTimeout(function () {
+      resultEl.hidden = false; card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
+      $('retryBtn').focus();
+    }, 450);
+  }
+
+  $('startBtn').addEventListener('click', countdown);
+  $('retryBtn').addEventListener('click', countdown);
+  Portal.onRestart(countdown);
+  addEventListener('keydown', function (e) {
+    if ((e.key === ' ' || e.key === 'Enter') && (state === 'title' || state === 'result')) { e.preventDefault(); countdown(); }
+  });
+  build(); showBest(); Portal.ready();
+  // ポータルでは「Read & Play」を押した時点で始まる。単体で開いたときだけタイトルを出す
+  if (Portal.embedded) countdown(); else titleEl.hidden = false;
+})();
+</script>
+</body>
+</html>

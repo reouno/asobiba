@@ -1,16 +1,23 @@
 ---
+/*
+ * 連載ページのプレイ枠。
+ * - ゲーム本体（iframe）は「Read & Play」を押すまで一切読み込まない
+ * - 1回終わるごとに、誌面側で「見開き」の結果を出す（擬音・自分のゴースト・ライバル・編集長）
+ * - 「Rise again（再起）」で iframe を読み直さずに即座に次の回を始める（Portal.onRestart）
+ */
 import { PLAY_ORIGIN, playUrl } from '../site.config';
-import Mascot from './Mascot.astro';
 interface Props {
   slug: string;
   title: string;
   thumb: string;
   orientation: 'portrait' | 'landscape';
   pcOnly: boolean;
+  sfx: string;
   score: { label: string; unit: string; better: 'lower' | 'higher'; decimals: number };
+  rivals: { name: string; score: number; line: string }[];
   next?: { href: string; title: string };
 }
-const { slug, title, thumb, orientation, pcOnly, score, next } = Astro.props;
+const { slug, title, thumb, orientation, pcOnly, sfx, score, rivals, next } = Astro.props;
 const src = playUrl(slug);
 // 本番は別オリジンなので allow-same-origin を付けてもポータル側には触れない
 const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
@@ -25,128 +32,218 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
   data-better={score.better}
   data-unit={score.unit}
   data-decimals={score.decimals}
+  data-sfx={sfx}
+  data-rivals={JSON.stringify(rivals)}
 >
   <div class="stage">
-    <img src={thumb} alt="" width="640" height="360" fetchpriority="high" />
-    <button type="button" class="play"><span class="tri" aria-hidden="true">▶</span> Play!</button>
+    <div class="gate">
+      <img src={thumb} alt="" width="450" height="800" fetchpriority="high" />
+      <button type="button" class="btn play">Read &amp; Play ▶</button>
+    </div>
+    <div class="spread" hidden aria-live="polite">
+      <p class="sfx sp-sfx"></p>
+      <p class="sp-head"></p>
+      <p class="sp-score"></p>
+      <p class="sp-label"></p>
+      <div class="sp-rival" hidden>
+        <p class="sp-rival-name"></p>
+        <p class="sp-rival-line"></p>
+      </div>
+      <p class="sp-ghost"></p>
+      <div class="sp-editor">
+        <img class="sp-editor-img" src="/art/editor-rage.webp" width="96" height="96" alt="The Editor-in-Chief" loading="lazy" />
+        <p class="sp-editor-line"></p>
+      </div>
+      <button type="button" class="btn rise">↻ Rise again</button>
+      {next && <a class="sp-next" href={next.href}>Next series: {next.title} →</a>}
+    </div>
   </div>
-  {pcOnly && <p class="note">⌨️ This game needs a keyboard. Play it on a PC for the best experience.</p>}
+  {pcOnly && <p class="note">⌨️ This series needs a keyboard. Read it on a PC.</p>}
   <div class="tools" hidden>
     <button type="button" class="fs">⛶ Fullscreen</button>
     <span class="streak" aria-live="polite"></span>
   </div>
-  <div class="result panel" hidden aria-live="polite">
-    <div class="confetti" aria-hidden="true"></div>
-    <div class="r-mascot"><Mascot size={84} mood="cheer" /></div>
-    <div class="r-body">
-      <p class="r-title"></p>
-      <p class="r-sub"></p>
-      {next && <a class="btn btn-yellow r-next" href={next.href}>Next: {next.title} →</a>}
-    </div>
-  </div>
 </section>
 <script>
-  // ゲーム本体（iframe）は「Play!」を押すまで一切読み込まない
   import { recordPlay, recordScore, formatScore, currentStreak, type Better } from '../scripts/progress';
-  type PortalMsg = { source: 'portal-sdk'; type: string; value?: number; stage?: number };
+  import { pick, DEFEAT_LINES, FIRST_LINES, BEST_LINES } from '../lib/editor';
+  type PortalMsg = { source: 'portal-sdk'; type: string; value?: number; label?: string };
+  type Rival = { name: string; score: number; line: string };
+
+  const DEFEAT_SFX = ['ドンッ', 'グシャッ', 'ズドン', 'ガーン'];
 
   for (const el of document.querySelectorAll<HTMLElement>('.player')) {
     const stage = el.querySelector<HTMLElement>('.stage')!;
+    const gate = el.querySelector<HTMLElement>('.gate')!;
+    const spread = el.querySelector<HTMLElement>('.spread')!;
     const tools = el.querySelector<HTMLElement>('.tools')!;
-    const result = el.querySelector<HTMLElement>('.result')!;
-    const rTitle = result.querySelector<HTMLElement>('.r-title')!;
-    const rSub = result.querySelector<HTMLElement>('.r-sub')!;
-    const btn = el.querySelector<HTMLButtonElement>('.play')!;
+    const rise = el.querySelector<HTMLButtonElement>('.rise')!;
+    const $ = (sel: string) => spread.querySelector<HTMLElement>(sel)!;
     const slug = el.dataset.slug!;
     const better = el.dataset.better as Better;
     const unit = el.dataset.unit ?? '';
     const decimals = Number(el.dataset.decimals ?? 0);
+    const seriesSfx = el.dataset.sfx ?? 'ドンッ';
+    const rivals: Rival[] = JSON.parse(el.dataset.rivals ?? '[]');
     const fmt = (v: number) => formatScore(v, unit, decimals);
+    // better の向きで「v は target を超えたか」
+    const beats = (v: number, target: number) => (better === 'lower' ? v < target : v > target);
+    // ライバルは弱い順に並べる（lower なら記録が遅い順）
+    rivals.sort((a, b) => (better === 'lower' ? b.score - a.score : a.score - b.score));
+    const expected = el.dataset.playOrigin || location.origin;
     let frame: HTMLIFrameElement | null = null;
+    let showTimer = 0;
 
-    btn.addEventListener('click', () => {
+    const send = (type: string) => frame?.contentWindow?.postMessage({ source: 'portal', type }, expected);
+
+    el.querySelector('.play')!.addEventListener('click', () => {
       frame = document.createElement('iframe');
       frame.src = el.dataset.src!;
       frame.title = el.dataset.title!;
       frame.setAttribute('sandbox', el.dataset.sandbox!);
       frame.allow = 'fullscreen; autoplay; gamepad';
-      stage.replaceChildren(frame);
+      gate.replaceWith(frame);
       tools.hidden = false;
       frame.focus();
-      const { store, streakUp } = recordPlay(slug);
-      const n = currentStreak(store);
-      el.querySelector('.streak')!.textContent = streakUp && n > 1 ? `🔥 ${n} day streak!` : `🔥 ${n} day streak`;
     });
 
     el.querySelector('.fs')!.addEventListener('click', () => {
       if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
     });
 
-    const expected = el.dataset.playOrigin || location.origin;
+    function hideSpread() {
+      clearTimeout(showTimer);
+      spread.hidden = true;
+    }
+
+    rise.addEventListener('click', () => {
+      hideSpread();
+      send('restart');
+      frame?.focus();
+    });
+
+    function showResult(v: number, label: string) {
+      const { isBest, prev } = recordScore(slug, v, better);
+      const best = isBest ? v : prev!;
+      const first = prev === undefined;
+      // 今回はじめて倒したライバル（いちばん強い相手を見せる）
+      const fallen = rivals.filter((r) => beats(v, r.score) && (first || !beats(prev!, r.score))).pop();
+      const nextRival = rivals.find((r) => !beats(best, r.score));
+
+      spread.classList.toggle('is-best', isBest);
+      $('.sp-sfx').textContent = isBest ? (first ? seriesSfx : 'ゴゴゴゴ') : pick(DEFEAT_SFX);
+      $('.sp-head').textContent = first ? 'First record' : isBest ? 'New record!' : 'Not good enough';
+      $('.sp-score').textContent = fmt(v);
+      $('.sp-label').textContent = label;
+      $('.sp-label').hidden = !label;
+
+      // 自分のゴースト（自己ベスト）との差
+      $('.sp-ghost').textContent = first
+        ? 'Your ghost is born. Now it waits for you.'
+        : isBest
+          ? `You left your ghost ${fmt(Math.abs(v - prev!))} behind.`
+          : `Your ghost beat you by ${fmt(Math.abs(v - prev!))}.`;
+
+      // ライバル
+      const box = $('.sp-rival');
+      box.hidden = rivals.length === 0;
+      if (fallen) {
+        box.className = 'sp-rival is-down';
+        $('.sp-rival-name').textContent = `${fallen.name} defeated!`;
+        $('.sp-rival-line').textContent = nextRival ? `Next rival: ${nextRival.name} (${fmt(nextRival.score)})` : 'Every rival in this series has fallen.';
+      } else if (nextRival) {
+        box.className = 'sp-rival';
+        $('.sp-rival-name').textContent = `Rival: ${nextRival.name} · ${fmt(nextRival.score)} · ${fmt(Math.abs(nextRival.score - best))} to go`;
+        $('.sp-rival-line').textContent = `"${nextRival.line}"`;
+      } else if (rivals.length) {
+        box.className = 'sp-rival is-down';
+        $('.sp-rival-name').textContent = 'No rivals left standing.';
+        $('.sp-rival-line').textContent = 'Only your ghost remains.';
+      }
+
+      // 編集長（負け: 怒鳴る / 初記録: 冷笑 / 更新: しぶしぶ）
+      const mood = !isBest ? 'rage' : first ? 'sneer' : 'smirk';
+      $('.sp-editor-img').setAttribute('src', `/art/editor-${mood}.webp`);
+      $('.sp-editor-line').textContent = pick(!isBest ? DEFEAT_LINES : first ? FIRST_LINES : BEST_LINES);
+
+      // ゲーム側の倒れる演出を少し見せてから見開きを出す
+      clearTimeout(showTimer);
+      showTimer = window.setTimeout(() => {
+        spread.hidden = false;
+        spread.classList.remove('in'); void spread.offsetWidth; spread.classList.add('in');
+        rise.focus({ preventScroll: true });
+      }, 650);
+    }
+
     window.addEventListener('message', (e: MessageEvent<PortalMsg>) => {
       if (!frame || e.source !== frame.contentWindow || e.origin !== expected) return;
       const msg = e.data;
       if (!msg || msg.source !== 'portal-sdk') return;
-      // 初期版はブラウザ内の記録と表示だけ。将来ここでポイント付与APIを呼ぶ（サーバー側で検証）
+      if (msg.type === 'start') {
+        // 1回遊ぶごとに1票（人気投票）。連続日数もここで数える
+        hideSpread();
+        const { store, streakUp } = recordPlay(slug);
+        const n = currentStreak(store);
+        el.querySelector('.streak')!.textContent = streakUp && n > 1 ? `🔥 ${n} day streak!` : `🔥 ${n} day streak`;
+      }
+      // 今はブラウザ内の記録と表示だけ。将来ここでポイント付与APIを呼ぶ（サーバー側で検証）
       if (msg.type === 'score' && typeof msg.value === 'number' && Number.isFinite(msg.value)) {
-        const v = msg.value;
-        const { isBest, prev } = recordScore(slug, v, better);
-        result.hidden = false;
-        result.classList.toggle('is-best', isBest);
-        result.classList.remove('bump'); void result.offsetWidth; result.classList.add('bump');
-        if (isBest) {
-          rTitle.textContent = prev === undefined ? `First record: ${fmt(v)}!` : `New best: ${fmt(v)}!`;
-          rSub.textContent = prev === undefined ? 'Can you beat it?' : `Old best was ${fmt(prev)}. Keep going!`;
-        } else {
-          const gap = Math.abs(v - prev!);
-          rTitle.textContent = `${fmt(v)}`;
-          rSub.textContent = `Your best is ${fmt(prev!)}. Just ${fmt(gap)} away. One more try?`;
-        }
+        showResult(msg.value, typeof msg.label === 'string' ? msg.label : '');
       }
     });
   }
 </script>
 <style>
   .player { margin: 8px auto 0; }
-  .stage { position: relative; width: 100%; background: var(--ink); border: 3px solid var(--ink); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-lg); }
+  .stage { position: relative; width: 100%; background: var(--ink); border: 4px solid var(--ink); box-shadow: var(--shadow-lg); overflow: hidden; }
   .landscape .stage { aspect-ratio: 16 / 9; }
-  .portrait .stage { aspect-ratio: 9 / 16; max-height: 82vh; max-width: calc(82vh * 9 / 16); margin: 0 auto; }
-  .stage img { width: 100%; height: 100%; object-fit: cover; filter: saturate(1.1) brightness(0.9); }
+  .portrait .stage { aspect-ratio: 9 / 16; max-height: 86vh; max-width: calc(86vh * 9 / 16); margin: 0 auto; }
+  .gate { position: absolute; inset: 0; background: var(--ink) var(--tone-dark); }
+  .gate img { width: 100%; height: 100%; object-fit: contain; }
   .stage :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .stage:fullscreen { max-width: none; max-height: none; border-radius: 0; border: 0; }
-  .play {
-    position: absolute; inset: 0; margin: auto; width: 190px; height: 64px; cursor: pointer;
-    font: inherit; font-size: 1.5rem; font-weight: 700; color: #fff; text-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
-    border: 4px solid var(--ink); border-radius: 999px; background: linear-gradient(180deg, #ff8cc0, var(--accent) 65%);
-    box-shadow: 5px 5px 0 var(--ink); animation: pulse 1.4s ease-in-out infinite;
-  }
-  .play:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); animation: none; }
-  .tri { display: inline-block; margin-right: 4px; }
-  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
-  .note { font-size: 0.85rem; font-weight: 700; color: var(--ink); background: #fff0c2; border: 2px solid var(--ink); border-radius: 12px; padding: 4px 10px; margin: 10px 0 0; }
+  .stage:fullscreen { max-width: none; max-height: none; border: 0; }
+  .play { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; font-size: 1.6rem; white-space: nowrap; animation: throb 1.2s ease-in-out infinite; }
+  @keyframes throb { 50% { scale: 1.07; } }
+  .note { font-size: 0.85rem; font-weight: 700; background: var(--paper-dark); border: 2px solid var(--ink); padding: 4px 10px; margin: 10px 0 0; }
   .tools { display: flex; gap: 12px; align-items: center; margin-top: 10px; font-size: 0.9rem; }
   .tools[hidden] { display: none; }
-  .fs { font: inherit; border: 2px solid var(--ink); background: #fff; color: var(--ink); border-radius: 999px; padding: 2px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
-  .streak { font-weight: 700; }
-  .result { position: relative; overflow: hidden; display: flex; gap: 12px; align-items: center; margin-top: 14px; }
-  .result[hidden] { display: none; }
-  .result.bump { animation: pop-in 0.45s cubic-bezier(.34,1.56,.64,1); }
-  .r-mascot { flex-shrink: 0; }
-  .is-best .r-mascot :global(.mascot) { animation: bob 0.8s ease-in-out infinite; }
-  .r-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
-  .is-best .r-title { color: var(--accent); }
-  .r-sub { margin: 2px 0 10px; color: var(--muted); font-size: 0.92rem; }
-  .r-next { font-size: 0.95rem; padding: 8px 18px; }
-  /* ベスト更新時の紙吹雪（CSSだけ） */
-  .confetti { display: none; position: absolute; inset: 0; pointer-events: none; }
-  .is-best .confetti {
-    display: block;
-    background-image:
-      radial-gradient(circle, var(--pink) 4px, transparent 5px), radial-gradient(circle, var(--yellow) 4px, transparent 5px),
-      radial-gradient(circle, var(--sky) 3px, transparent 4px), radial-gradient(circle, var(--mint) 3px, transparent 4px);
-    background-size: 60px 70px, 80px 60px, 50px 90px, 70px 50px;
-    background-position: 0 0, 20px 30px, 40px 10px, 10px 50px;
-    animation: fall 1.6s linear infinite; opacity: 0.8;
+  .fs { font: inherit; font-weight: 700; border: 2px solid var(--ink); background: #fff; color: var(--ink); padding: 2px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+  .streak { font-weight: 800; }
+
+  /* 結果の見開き：墨ベタに集中線、巨大な擬音、白フチの見出し */
+  .spread {
+    position: absolute; inset: 0; z-index: 5; overflow-y: auto; color: #fff; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px 14px;
+    background:
+      repeating-conic-gradient(from 0deg at 50% 30%, rgb(255 255 255 / 0.11) 0deg 2deg, transparent 2deg 9deg),
+      radial-gradient(circle at 50% 30%, #3a0006 0%, var(--ink) 62%);
   }
-  @keyframes fall { to { background-position: 0 70px, 20px 90px, 40px 100px, 10px 100px; } }
+  .spread[hidden] { display: none; }
+  .spread.is-best { background:
+      repeating-conic-gradient(from 0deg at 50% 30%, rgb(0 0 0 / 0.12) 0deg 2deg, transparent 2deg 9deg),
+      radial-gradient(circle at 50% 30%, #fff 0%, #f3eee2 70%); color: var(--ink); }
+  .spread.in { animation: shake 0.35s; }
+  .spread.in .sp-sfx { animation: slam 0.45s cubic-bezier(.2,1.4,.4,1) both; }
+  .spread p { margin: 0; }
+  .sp-sfx { font-size: clamp(3.2rem, 16vw, 5.6rem); color: var(--red); -webkit-text-stroke: 9px #fff; transform: rotate(-8deg); }
+  .is-best .sp-sfx { -webkit-text-stroke-color: var(--ink); color: #fff; }
+  .sp-head { font-family: var(--display); font-size: clamp(1.8rem, 9vw, 2.6rem); text-transform: uppercase; letter-spacing: 0.04em; line-height: 1; }
+  .sp-score { font-family: var(--display); font-size: clamp(2.6rem, 14vw, 4rem); line-height: 1; color: #fff; -webkit-text-stroke: 8px var(--red); paint-order: stroke fill; }
+  .is-best .sp-score { -webkit-text-stroke-color: var(--ink); }
+  .sp-label { font-family: var(--display); letter-spacing: 0.08em; background: var(--red); color: #fff; padding: 1px 10px 0; transform: skew(-8deg); }
+  .sp-label[hidden] { display: none; }
+  .sp-rival { max-width: 34ch; border: 2px solid currentColor; padding: 6px 10px; margin-top: 4px; }
+  .sp-rival[hidden] { display: none; }
+  .sp-rival-name { font-weight: 800; font-size: 0.9rem; }
+  .sp-rival-line { font-style: italic; font-size: 0.88rem; opacity: 0.9; }
+  .sp-rival.is-down { background: var(--red); color: #fff; border-color: var(--red); }
+  .sp-rival.is-down .sp-rival-name { font-family: var(--display); font-weight: 400; font-size: 1.3rem; letter-spacing: 0.04em; text-transform: uppercase; }
+  .sp-ghost { font-size: 0.85rem; font-weight: 700; opacity: 0.85; }
+  .sp-editor { display: flex; align-items: center; gap: 8px; max-width: 36ch; margin: 2px 0; text-align: left; }
+  .sp-editor-img { flex-shrink: 0; width: 84px; height: 84px; object-fit: contain; }
+  .sp-editor-line { background: #fff; color: var(--ink); border: 3px solid var(--ink); padding: 6px 10px; font-weight: 800; font-size: 0.88rem; line-height: 1.3; }
+  .rise { font-size: 1.6rem; padding: 10px 30px 8px; margin-top: 4px; box-shadow: 5px 5px 0 #fff; }
+  .is-best .rise { box-shadow: 5px 5px 0 var(--ink); }
+  .sp-next { color: inherit; font-size: 0.85rem; margin-top: 4px; }
+  @media (max-height: 640px) { .sp-editor-img { width: 60px; height: 60px; } .sp-sfx { font-size: 3rem; } }
 </style>

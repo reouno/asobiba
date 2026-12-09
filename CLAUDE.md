@@ -15,27 +15,34 @@
 - 最優先は「漫画・アニメの見た目と手ざわり」と「中毒性」の2つ
 - 中毒性を狙っても、誤タップを誘う広告配置やダークパターンは使わない
 
-## デザインの決まりごと（アニメ調）
+## デザインの決まりごと（週刊バトル漫画誌）
 
-> 2026-12-09 時点の実装の記録。CONCEPT.md（週刊バトル漫画誌の枠、毒舌の編集長、ゲームごとに絵柄は自由）より前に作ったもので、今後この方針に合わせて作り直す。星のマスコット Kira も編集長キャラに置き換える予定。
+CONCEPT.md の「週刊少年バトル漫画誌」を形にしたもの。迷ったら CONCEPT.md の問いに戻る。
 
-- 配色: インク（輪郭・文字）`#2b2350`、ピンク `#ff5fa2` / `#ff3d8b`、イエロー `#ffd23f`、スカイ `#4cc9f0`、ミント `#3ee6b0`、ライラック `#a78bfa`。変数は `src/layouts/Base.astro` の `:root`
-- 形: 太い輪郭線（3〜4px、インク色）＋ずらしたベタ影（`4px 4px 0`）。角は大きめに丸める。見出しは白文字＋インクの縁取り＋ピンクの影
-- フォント: Fredoka（OFL、`public/fonts/` と `games/_shared/` に同梱。外部読み込みなし）
-- マスコット: 星の妖精「Kira」。Gemini 生成のイラスト。ポータルは `src/components/Mascot.astro`（`public/art/kira-<mood>.webp`、320px幅）、ゲーム内は `games/_shared/fx.js` の `FX.mascot()`（`games/_shared/art/kira-<mood>.webp`、200px幅）。mood は happy / cheer / oops。ファーストビューに出るものだけ `eager`
-- ゲーム共通: `games/_shared/anime.css`（ボタン・カード・アニメーション）と `games/_shared/fx.js`（WebAudio の効果音、ミュートは全ゲーム共通）
-- 中毒性の仕掛け: カウントダウン、コンボ、ニアミスボーナス、レベルアップ演出、ランク、ベスト更新の演出、「あと何秒/何点」の表示、即リトライ（Space / Enter / タップ）、ポータル側の連続プレイ日数とベスト記録（`src/scripts/progress.ts`、localStorage のみ）
-- 新しいゲームは frontmatter の `score`（ラベル・単位・高い/低いが良い）と `color` を必ず書く
+- 枠: サイト全体が1冊の雑誌。トップは表紙（巻頭カラーの連載ポスター＋目次＋読者アンケート）、ゲームは「連載」、ゲームページは連載の扉。枠（紙・インク・赤）は全体で揃え、絵柄は連載ごとに自由
+- 配色: 紙 `#f3eee2` / `#e4dccb`、インク `#0d0d0d`、赤 `#e3001b` / `#a50014`。網点は CSS 変数 `--tone` / `--tone-dark`。変数は `src/layouts/Base.astro` の `:root`
+- 形: 角は丸めない。太いベタ枠、ずらしたベタ影、斜めに傾けた帯（`.tag-title`）と赤ボタン（`.btn`、`skew(-8deg)`）
+- フォント: 見出しは Anton（`--display`）、擬音のカタカナは Dela Gothic One のサブセット（`--sfx`、`DelaSFX`）。どちらも OFL で `public/fonts/` と `games/_shared/` に同梱、外部読み込みなし
+- 擬音（バキッ、バシッ、ゴゴゴ など）は日本の漫画の文法として残す。それ以外の UI 文言は英語
+- 編集長: 毒舌の編集長キャラ（Gemini 生成、オリジナル）。`src/components/Editor.astro`（`public/art/editor-<mood>.webp`）、ゲーム内は `FX.editor(mood)`（`games/_shared/art/`）。mood は sneer（いつもの皮肉）/ rage（負けたとき）/ smirk（記録更新）。台詞は `src/lib/editor.ts`。下品はNG、毒舌はOK
+- 敗北の見開き: ゲームがスコアを送ると、ポータル（`src/components/GamePlayer.astro`）が大きな擬音・スコア・自分のゴースト（自己ベスト）との差・次のライバル・編集長の一言を出し、「Rise again」で iframe を読み直さずに即再戦（`Portal.onRestart`）
+- ライバル: 各連載の frontmatter `rivals` に、その作品の登場人物（架空）とスコアを書く。実在のプレイヤーのように見せない（「Rivals are characters of this series」と明記）
+- 読者アンケート: このブラウザのプレイ回数で連載を並べ、最下位に「打ち切り寸前」。サーバーがないうちは端末ごとの集計だと明記する
+- ゲーム共通: `games/_shared/manga.css` と `games/_shared/fx.js`（WebAudio の効果音、ミュートは全ゲーム共通、M キー）。SDK は `games/_sdk/portal-sdk.js`（v2: `started()`、`reportScore(value, label)`、`onRestart(fn)`、`embedded`）
+- ポータルの中ではゲームは結果画面を出さず、スコアを送るだけ（見開きはポータルが出す）。単体で開いたときだけ自前の結果を出す
+- 中毒性の仕掛け: 2拍のカウントダウン、コンボ、ニアミスボーナス、レベルアップ演出、ランク（帯）、ゴースト、ライバル撃破、即リトライ（Space / Enter / タップ）、連続プレイ日数（`src/scripts/progress.ts`、localStorage のみ）
+- 題材はばかばかしくてよいが、描き方は本気（劇画の熱さで、くだらない題材を真顔で）
+- 新しい連載は frontmatter に `logline`・`sfx`・`score`・`rivals` を書き、9:16 のポスターを `public/series/<slug>.webp` に置く
 
 ## 画像・イラストの生成
 
 - 生成は Gemini（APIプロキシの MCP ツール `gemini_generate_image`）を使う。結果のURLはクラウドの作業環境から直接落とせないので、`get_file_data` でデータを受け取ってファイルにする。サイズは 512（キャラ）か 1K（サムネ）で足りる
-- キャラの別ポーズ・別表情は、最初の Kira の画像URLを `input_image_urls` に渡して「同じキャラで〜」と頼むと見た目が揃う
+- キャラの別ポーズ・別表情は、最初の編集長の画像URLを `input_image_urls` に渡して「同じキャラで〜」と頼むと見た目が揃う
 - 版権に注意: 既存作品のキャラクター・ロゴ・固有の画風を真似ない。プロンプトに作品名・キャラクター名・作家名を入れない。生成物に既存キャラに似たものがあれば使わない
-- 容量に注意: WebP（またはAVIF）にして、表示サイズに合わせて縮小する。目安はサムネ 30KB 以下、ゲーム内の1枚 100KB 以下。初回表示に要らない画像は遅延読み込み
+- 容量に注意: WebP（またはAVIF）にして、表示サイズに合わせて縮小する。目安はポスター 80KB 以下（450px幅）、キャラの切り抜き 40KB 以下、ゲーム内の1枚 30KB 以下。初回表示に要らない画像は遅延読み込み
 - 変換は `npm run art -- <入力> <出力.webp> --w 640 --h 360 --max-kb 30`。キャラの切り抜きは緑ベタ背景（#00FF00）で生成して `--key-green` を付ける
-- サムネを WebP にしたら `public/thumbs/<slug>.webp` に置き、frontmatter に `thumb: /thumbs/<slug>.webp` を書く（OGP も自動でそれを使う）
-- SNS共有画像（OGP）用に大きめの版を `src/assets/og/<slug>.webp`（1040x585、90KB以下、配信はしない）に置くと、`/og/<slug>.png` がそれを使う
+- 連載のポスター（9:16）は `public/series/<slug>.webp`（450px幅）に置く。frontmatter の `thumb` を省くとこのパスを使う
+- SNS共有画像（OGP）用に横長の大きめ版を `src/assets/og/<slug>.webp`（1200px幅、200KB以下、配信はしない）に置くと、`/og/<slug>.png` がそれを使う
 - 生成元の画像（JPEG）はリポジトリに入れない
 - APIキーはリポジトリに置かない（このリポジトリは public）。ローカルは `.dev.vars` / 環境変数、CI や Cloudflare はシークレットに入れる。置き場所は未確定
 

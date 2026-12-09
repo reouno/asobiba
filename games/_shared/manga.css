@@ -1,0 +1,29 @@
+/* ゲーム共通の誌面スタイル（ポータルと同じ紙・墨・赤とフォント）。連載ごとの色や世界観は各ゲーム側で上書きしてよい */
+@font-face { font-family: 'Anton'; font-weight: 400; font-display: swap; src: url('anton-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'DelaSFX'; font-weight: 400; font-display: swap; src: url('dela-gothic-one-sfx.woff2') format('woff2'); }
+:root {
+  --ink: #0d0d0d; --paper: #f3eee2; --paper-dark: #e4dccb; --red: #e3001b;
+  --display: 'Anton', Impact, 'Arial Narrow', sans-serif;
+  --sfx: 'DelaSFX', 'Anton', Impact, sans-serif;
+  --tone: radial-gradient(rgb(0 0 0 / 0.16) 1.1px, transparent 1.4px) 0 0 / 6px 6px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.display { font-family: var(--display); text-transform: uppercase; letter-spacing: 0.03em; line-height: 1; }
+.outline { color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; }
+.sfx { font-family: var(--sfx); color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; line-height: 1; letter-spacing: -0.04em; pointer-events: none; }
+.btn {
+  font-family: var(--display); font-size: 1.4rem; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; cursor: pointer;
+  padding: 10px 28px 8px; border: 3px solid var(--ink); background: var(--red); box-shadow: 4px 4px 0 var(--ink); transform: skew(-8deg);
+}
+.btn:active { transform: skew(-8deg) translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.icon-btn { font: inherit; width: 38px; height: 38px; border: 3px solid var(--ink); background: #fff; box-shadow: 2px 2px 0 var(--ink); cursor: pointer; font-size: 17px; line-height: 1; padding: 0; }
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 16px; z-index: 20; }
+.overlay[hidden] { display: none; }
+.card { background: #fff; border: 4px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); padding: 16px 20px; }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0; } 65% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes slam { 0% { transform: scale(2.6) rotate(var(--r, -8deg)); opacity: 0; } 55% { transform: scale(.9) rotate(var(--r, -8deg)); opacity: 1; } 100% { transform: scale(1) rotate(var(--r, -8deg)); } }
+@keyframes floatup { to { transform: translateY(-40px); opacity: 0; } }
+@keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 4px); } }
+.pop { animation: pop .45s cubic-bezier(.34,1.56,.64,1) both; }

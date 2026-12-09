@@ -1,7 +1,8 @@
 ---
 import { SITE } from '../site.config';
 import AdScript from '../components/AdScript.astro';
-import Mascot from '../components/Mascot.astro';
+import Editor from '../components/Editor.astro';
+import { issueNo } from '../lib/games';
 
 interface Props {
   title: string;
@@ -16,6 +17,7 @@ const { title, description, image = '/og/default.png', type = 'website', jsonLd 
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
 const ogImage = new URL(image, Astro.site).toString();
 const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
+const issue = issueNo();
 ---
 <!doctype html>
 <html lang={SITE.lang}>
@@ -38,119 +40,126 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
     {jsonLd.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
-    <link rel="preload" href="/fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <AdScript />
   </head>
   <body>
-    <header class="site-header">
-      <a href="/" class="logo" aria-label={`${SITE.name} home`}>
-        <Mascot size={40} class="logo-mascot" eager />
-        <span class="logo-text">{SITE.name}</span>
+    <header class="mast">
+      <a href="/" class="mast-logo" aria-label={`${SITE.name} home`}>
+        <span class="weekly">WEEKLY</span>
+        <span class="mast-name">{SITE.name.toUpperCase()}</span>
       </a>
-      <nav aria-label="Categories">
-        <a href="/category/puzzle/" class="pill pill-pink">Puzzle</a>
-        <a href="/category/action/" class="pill pill-sky">Action</a>
+      <div class="mast-side">
+        <span class="issue">No.<b data-issue={SITE.firstIssue}>{issue}</b></span>
+        <span class="free">FREE</span>
+      </div>
+      <nav class="mast-nav" aria-label="Magazine">
+        <a href="/#contents">Contents</a>
+        <a href="/#poll">Reader Poll</a>
       </nav>
     </header>
     <main><slot /></main>
-    <footer class="site-footer">
-      <Mascot size={56} mood="cheer" />
-      <p class="bye">See you next round!</p>
+    <footer class="colophon">
+      <Editor mood="sneer" size={72} line="Back so soon? The presses never stop. Neither should you." />
       <nav aria-label="Site">
+        <a href="/category/puzzle/">Puzzle series</a>
+        <a href="/category/action/">Action series</a>
         <a href="/about/">About</a>
         <a href="/privacy/">Privacy Policy</a>
         <a href="/terms/">Terms of Use</a>
       </nav>
-      <p>© {new Date().getFullYear()} {SITE.name}</p>
+      <p class="fine">© {new Date().getFullYear()} {SITE.masthead}. Every series is an original work.</p>
     </footer>
+    <script is:inline>
+      // 号数はビルド時の値。週をまたいでも再デプロイなしで進むよう、表示時に数え直す
+      (function () {
+        var el = document.querySelector('[data-issue]'); if (!el) return;
+        var n = Math.floor((Date.now() - Date.parse(el.getAttribute('data-issue') + 'T00:00:00Z')) / 6048e5) + 1;
+        if (n > 0) el.textContent = String(n);
+      })();
+    </script>
   </body>
 </html>
 <style is:global>
-  /* アニメ調の共通デザイン。太い輪郭線・ベタの影・ポップな配色で統一する */
-  @font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/fredoka-latin-500-normal.woff2') format('woff2'); }
-  @font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/fredoka-latin-700-normal.woff2') format('woff2'); }
+  /*
+   * 週刊少年バトル漫画誌の誌面（CONCEPT.md）。
+   * 紙（生成り）・墨ベタ・赤一色・スクリーントーン・太い枠線。角丸やパステルは使わない。
+   * 見出しは Anton（欧文の極太コンデンス）、擬音は Dela Gothic One（カタカナを含むサブセット）。どちらも OFL
+   */
+  @font-face { font-family: 'Anton'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/anton-latin-400-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'DelaSFX'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/dela-gothic-one-sfx.woff2') format('woff2'); }
   :root {
-    --ink: #2b2350;
-    --fg: #2b2350;
-    --muted: #6a6390;
-    --bg: #eaf6ff;
+    --ink: #0d0d0d;
+    --fg: #0d0d0d;
+    --muted: #5b5750;
+    --paper: #f3eee2;
+    --paper-dark: #e4dccb;
     --card: #ffffff;
-    --line: #2b2350;
-    --pink: #ff5fa2;
-    --pink-soft: #ffd6e8;
-    --yellow: #ffd23f;
-    --sky: #4cc9f0;
-    --sky-soft: #c9efff;
-    --mint: #3ee6b0;
-    --lilac: #a78bfa;
-    --accent: #ff3d8b;
+    --red: #e3001b;
+    --red-dark: #a50014;
+    --display: 'Anton', Impact, 'Arial Narrow', sans-serif;
+    --sfx: 'DelaSFX', 'Anton', Impact, sans-serif;
     --shadow: 4px 4px 0 var(--ink);
-    --shadow-lg: 6px 6px 0 var(--ink);
-    --radius: 18px;
+    --shadow-lg: 7px 7px 0 var(--ink);
+    /* スクリーントーン（網点） */
+    --tone: radial-gradient(rgb(0 0 0 / 0.16) 1.1px, transparent 1.4px) 0 0 / 6px 6px;
+    --tone-dark: radial-gradient(rgb(0 0 0 / 0.45) 1.3px, transparent 1.6px) 0 0 / 5px 5px;
     color-scheme: light;
-    font-family: 'Fredoka', ui-rounded, 'Hiragino Maru Gothic ProN', system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; color: var(--fg); line-height: 1.65; -webkit-text-size-adjust: 100%;
-    background-color: var(--bg);
-    /* 水玉（ハーフトーン）の背景 */
-    background-image: radial-gradient(rgb(76 201 240 / 0.22) 2px, transparent 2.5px);
-    background-size: 22px 22px;
-  }
-  a { color: var(--accent); font-weight: 700; }
-  main { max-width: 1080px; margin: 0 auto; padding: 16px; min-height: 70vh; }
-  h1, h2, h3 { font-weight: 700; letter-spacing: 0.01em; }
-  h1 { font-size: 1.9rem; line-height: 1.25; margin: 10px 0 12px; }
-  h2 { font-size: 1.3rem; margin: 30px 0 12px; }
-  /* 見出しの吹き出しラベル */
-  .tag-title { display: inline-flex; align-items: center; gap: 8px; background: var(--yellow); border: 3px solid var(--ink); border-radius: 999px; padding: 2px 16px 2px 12px; box-shadow: var(--shadow); transform: rotate(-1.5deg); }
+  body { margin: 0; color: var(--fg); line-height: 1.6; -webkit-text-size-adjust: 100%; background: var(--paper); }
+  a { color: var(--red-dark); font-weight: 700; }
+  main { max-width: 1080px; margin: 0 auto; padding: 14px 14px 0; min-height: 70vh; }
+  h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: 0.02em; line-height: 1.05; text-transform: uppercase; }
+  h1 { font-size: clamp(2.2rem, 8vw, 3.6rem); margin: 10px 0 12px; }
+  h2 { font-size: 1.7rem; margin: 34px 0 14px; }
+  h3 { font-size: 1.35rem; }
+  /* 墨ベタの帯見出し */
+  .tag-title { display: inline-block; background: var(--ink); color: #fff; padding: 4px 16px 2px; transform: skew(-8deg); box-shadow: 5px 5px 0 var(--red); }
+  .tag-title > * { display: inline-block; transform: skew(8deg); }
   .tag-title a { color: inherit; text-decoration: none; }
-  .site-header {
-    display: flex; gap: 12px; align-items: center; justify-content: space-between;
-    padding: 8px 14px; background: #fff; border-bottom: 3px solid var(--ink);
-    position: sticky; top: 0; z-index: 10;
+  /* 白フチの大見出し（表紙・扉用） */
+  .outline { color: #fff; -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; }
+  /* カタカナ擬音 */
+  .sfx { font-family: var(--sfx); color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; line-height: 1; letter-spacing: -0.04em; user-select: none; }
+  /* 誌名ヘッダー */
+  .mast {
+    display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px;
+    background: var(--ink); color: #fff; padding: 8px 14px 0; border-bottom: 5px solid var(--red);
   }
-  .site-header nav { display: flex; gap: 8px; }
-  .logo { display: flex; align-items: center; gap: 6px; text-decoration: none; }
-  .logo-mascot { transition: transform 0.3s cubic-bezier(.34,1.56,.64,1); }
-  .logo:hover .logo-mascot { transform: rotate(-12deg) scale(1.1); }
-  .logo-text {
-    font-size: 1.5rem; font-weight: 700; color: #fff; letter-spacing: 0.02em;
-    -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill;
-    text-shadow: 3px 3px 0 var(--pink);
-  }
-  .pill {
-    display: inline-block; text-decoration: none; color: var(--ink); font-size: 0.9rem;
-    padding: 4px 14px; border: 3px solid var(--ink); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink);
-    transition: transform 0.12s, box-shadow 0.12s;
-  }
-  .pill:hover { transform: translate(-1px, -2px); box-shadow: 4px 5px 0 var(--ink); }
-  .pill:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-  .pill-pink { background: var(--pink-soft); }
-  .pill-sky { background: var(--sky-soft); }
-  /* ぷにっと押せるボタン */
+  .mast-logo { display: flex; align-items: baseline; gap: 8px; text-decoration: none; color: #fff; min-width: 0; }
+  .weekly { font-family: var(--display); background: var(--red); color: #fff; padding: 1px 6px 0; font-size: 0.85rem; letter-spacing: 0.08em; transform: rotate(-4deg); }
+  .mast-name { font-family: var(--display); font-size: clamp(2rem, 9vw, 3rem); line-height: 1; letter-spacing: 0.02em; text-shadow: 3px 3px 0 var(--red); }
+  .mast-side { display: flex; gap: 8px; align-items: center; font-family: var(--display); letter-spacing: 0.05em; }
+  .issue b { font-weight: 400; font-size: 1.3em; }
+  .free { background: #fff; color: var(--ink); padding: 0 8px; transform: rotate(6deg); }
+  .mast-nav { grid-column: 1 / -1; display: flex; gap: 18px; padding: 6px 0 6px; font-family: var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
+  .mast-nav a { color: #fff; text-decoration: none; font-weight: 400; }
+  .mast-nav a:hover { color: var(--red); }
+  /* 叩きたくなるボタン（赤ベタ・斜め・影） */
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    font: inherit; font-weight: 700; font-size: 1.1rem; color: #fff; text-decoration: none; cursor: pointer;
-    padding: 12px 28px; border: 3px solid var(--ink); border-radius: 999px;
-    background: linear-gradient(180deg, #ff7fb6 0%, var(--accent) 60%); box-shadow: var(--shadow);
-    -webkit-text-stroke: 0; text-shadow: 0 2px 0 rgb(0 0 0 / 0.2);
-    transition: transform 0.12s, box-shadow 0.12s;
+    font-family: var(--display); font-weight: 400; font-size: 1.35rem; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #fff; text-decoration: none; cursor: pointer; padding: 10px 28px 8px;
+    border: 3px solid var(--ink); background: var(--red); box-shadow: var(--shadow); transform: skew(-8deg);
+    transition: transform 0.08s, box-shadow 0.08s;
   }
-  .btn:hover { transform: translate(-1px, -2px) scale(1.02); box-shadow: 5px 6px 0 var(--ink); }
-  .btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
-  .btn-yellow { background: linear-gradient(180deg, #fff27a 0%, var(--yellow) 60%); color: var(--ink); text-shadow: none; }
-  .panel { background: var(--card); border: 3px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 16px 18px; }
-  .site-footer {
-    margin-top: 40px; border-top: 3px solid var(--ink); background: #fff;
-    padding: 20px 16px 32px; text-align: center; font-size: 0.85rem; color: var(--muted);
-  }
-  .site-footer .bye { font-weight: 700; color: var(--ink); margin: 0 0 8px; }
-  .site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; }
+  .btn:hover { transform: skew(-8deg) translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+  .btn:active { transform: skew(-8deg) translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+  .btn-ink { background: var(--ink); color: #fff; box-shadow: 4px 4px 0 var(--red); }
+  .btn-paper { background: #fff; color: var(--ink); }
+  /* コマ（枠線だけの箱） */
+  .panel { background: var(--card); border: 3px solid var(--ink); box-shadow: var(--shadow-lg); padding: 16px 18px; }
   .muted { color: var(--muted); }
-  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
-  @keyframes pop-in { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+  .colophon {
+    margin-top: 48px; background: var(--ink); color: #ddd; padding: 22px 16px 34px; font-size: 0.85rem;
+    display: flex; flex-direction: column; align-items: center; gap: 14px; border-top: 5px solid var(--red);
+  }
+  .colophon nav { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; }
+  .colophon a { color: #fff; }
+  .colophon .fine { margin: 0; color: #9a958b; }
+  @keyframes slam { 0% { transform: scale(2.4) rotate(-8deg); opacity: 0; } 60% { transform: scale(0.92) rotate(-8deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); } }
+  @keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 4px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>

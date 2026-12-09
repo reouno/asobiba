@@ -6,7 +6,7 @@ import { getGames, thumbPath } from '../../lib/games';
 import { SITE } from '../../site.config';
 
 // SNS共有用の 1200x630 PNG をビルド時に作る（サムネ画像を中央に配置。文字は入れない。SVG / WebP どちらでも可）
-// src/assets/og/<slug>.webp（1040x585 の大きめ版、配信はしない）があればサムネの代わりにそれを使う
+// src/assets/og/<slug>.webp（1200px幅の横長版、配信はしない）があればポスターの代わりにそれを使う
 export const getStaticPaths: GetStaticPaths = async () => {
   const games = await getGames();
   return [

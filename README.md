@@ -28,9 +28,9 @@ npm run preview:portal
 
 ## ゲームの追加
 
-1. `games/<slug>/index.html` にゲーム本体を置く（`../_sdk/portal-sdk.js` を読み込み、`Portal.ready()` / `Portal.reportScore()` などを呼ぶ）
-2. `src/content/games/<slug>.md` に説明（frontmatter: タイトル・説明・カテゴリ・対応デバイス・画面の向き・操作）と遊び方を書く
-3. `public/thumbs/<slug>.svg` か `.webp` にサムネイル（16:9）を置く（WebP なら frontmatter に `thumb`）。OGP画像はビルド時に自動生成
+1. `games/<slug>/index.html` にゲーム本体を置く（`../_sdk/portal-sdk.js` を読み込み、`Portal.ready()` / `Portal.started()` / `Portal.reportScore()` / `Portal.onRestart()` などを呼ぶ）
+2. `src/content/games/<slug>.md` に説明（frontmatter: タイトル・ログライン・擬音・説明・カテゴリ・対応デバイス・画面の向き・操作・スコア・ライバル）と遊び方を書く
+3. `public/series/<slug>.webp` に連載ポスター（9:16、450px幅）を置く。OGP用の横長版は `src/assets/og/<slug>.webp`
 4. 見た目と演出のルールは CLAUDE.md の「デザインの決まりごと」に従う。共通部品は `games/_shared/`
 
 ## デプロイ（公開時）

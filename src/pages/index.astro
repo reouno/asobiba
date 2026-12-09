@@ -1,82 +1,110 @@
 ---
+/*
+ * トップ＝今週号の表紙と目次。
+ * 表紙: 巻頭カラーの連載（weight が一番大きいもの）の扉絵とあおり、編集長の一言
+ * 目次: 全連載。人気投票と打ち切り枠は ReaderPoll
+ */
 import Base from '../layouts/Base.astro';
-import GameGrid from '../components/GameGrid.astro';
 import AdSlot from '../components/AdSlot.astro';
-import Mascot from '../components/Mascot.astro';
+import Editor from '../components/Editor.astro';
 import PlayerBar from '../components/PlayerBar.astro';
-import { getGames, gamePath, absolute } from '../lib/games';
-import { SITE, CATEGORIES, type CategoryKey } from '../site.config';
+import ReaderPoll from '../components/ReaderPoll.astro';
+import DeviceBadge from '../components/DeviceBadge.astro';
+import { getGames, gamePath, absolute, thumbPath, isNew } from '../lib/games';
+import { COVER_LINES } from '../lib/editor';
+import { SITE } from '../site.config';
 
 const games = await getGames();
-const top = games[0];
-const byCat = (Object.keys(CATEGORIES) as CategoryKey[])
-  .map((key) => ({ key, ...CATEGORIES[key], games: games.filter((g) => g.data.category === key) }))
-  .filter((c) => c.games.length > 0);
+const lead = games[0];
 
 const jsonLd = [
   { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE.name, url: absolute('/', Astro.site), inLanguage: SITE.lang, description: SITE.description },
   {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    name: 'Free browser games',
+    name: 'Series in this issue',
     itemListElement: games.map((g, i) => ({ '@type': 'ListItem', position: i + 1, url: absolute(gamePath(g.id), Astro.site), name: g.data.title })),
   },
 ];
 ---
 <Base title={SITE.name} description={SITE.description} jsonLd={jsonLd}>
-  <section class="hero">
-    <div class="burst" aria-hidden="true"></div>
-    <div class="copy">
-      <p class="kicker">No downloads · No sign-up</p>
-      <h1>Free Browser Games<br /><span class="hl">Tap. Play. One more round!</span></h1>
-      {top && <a class="btn" href={gamePath(top.id)}>▶ Play {top.data.title}</a>}
-    </div>
-    <div class="hero-mascot">
-      <span class="bubble">Let's play!</span>
-      <Mascot size={150} mood="happy" label="Kira, the Asobiba mascot" eager />
-    </div>
-  </section>
+  {lead && (
+    <section class="cover" aria-label="This week's cover">
+      <a class="cover-art" href={gamePath(lead.id)} aria-label={`Play ${lead.data.title}`}>
+        <img src={thumbPath(lead)} alt="" width="450" height="800" fetchpriority="high" />
+        <span class="lead-tag">LEAD STORY</span>
+        <span class="sfx cover-sfx" aria-hidden="true">{lead.data.sfx}</span>
+        <span class="cover-title outline">{lead.data.title}</span>
+      </a>
+      <div class="cover-lines">
+        <h1><span class="kicker">Free browser games · new chapters weekly</span>Battle manga you play.</h1>
+        <p class="hook"><span class="lead-name">{lead.data.title}:</span> {lead.data.logline}</p>
+        <a class="btn" href={gamePath(lead.id)}>Read &amp; Play ▶</a>
+        <ul class="blurbs">
+          <li><b>{games.length}</b> series this week</li>
+          <li><b>0</b> downloads</li>
+          <li><b>100%</b> free</li>
+        </ul>
+        <Editor mood="sneer" size={128} line={COVER_LINES[0]} eager class="cover-editor" />
+      </div>
+    </section>
+  )}
 
   <PlayerBar />
 
-  <h2><span class="tag-title">✨ New &amp; Featured</span></h2>
-  <GameGrid games={games} eagerCount={4} />
+  <section id="contents" aria-labelledby="toc-title">
+    <h2 id="toc-title"><span class="tag-title"><span>Contents</span></span></h2>
+    <ol class="toc">
+      {games.map((g, i) => (
+        <li>
+          <a href={gamePath(g.id)} class="toc-row">
+            <span class="ch">{String(i + 1).padStart(2, '0')}</span>
+            <img src={thumbPath(g)} alt="" width="90" height="120" loading={i < 2 ? 'eager' : 'lazy'} decoding="async" />
+            <span class="toc-body">
+              {isNew(g) && <span class="new">NEW SERIES</span>}
+              <span class="toc-title">{g.data.title}</span>
+              <span class="toc-hook">{g.data.logline}</span>
+              <DeviceBadge devices={g.data.devices} />
+            </span>
+            <span class="sfx toc-sfx" aria-hidden="true">{g.data.sfx}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+  </section>
 
   <AdSlot slot="" minHeight={120} />
 
-  {byCat.map((c) => (
-    <section>
-      <h2><span class="tag-title"><a href={`/category/${c.key}/`}>{c.label}</a></span></h2>
-      <GameGrid games={c.games} />
-    </section>
-  ))}
+  <ReaderPoll games={games} />
 </Base>
 <style>
-  .hero {
-    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    margin-top: 6px; padding: 22px 18px; border: 3px solid var(--ink); border-radius: 24px; box-shadow: var(--shadow-lg);
-    background: linear-gradient(160deg, #ffe3f0 0%, #ffd6e8 40%, #c9efff 100%);
+  .cover { display: grid; gap: 16px; margin-top: 4px; }
+  @media (min-width: 760px) { .cover { grid-template-columns: minmax(280px, 400px) 1fr; align-items: center; gap: 28px; } }
+  .cover-art { position: relative; display: block; border: 4px solid var(--ink); box-shadow: var(--shadow-lg); overflow: hidden; background: var(--ink); text-decoration: none; }
+  .cover-art img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; object-position: center 60%; }
+  .lead-tag { position: absolute; top: 12px; left: -6px; font-family: var(--display); letter-spacing: 0.08em; font-size: 1.1rem; color: #fff; background: var(--red); padding: 2px 14px 0; transform: rotate(-5deg); box-shadow: 3px 3px 0 var(--ink); }
+  .cover-sfx { position: absolute; right: 8px; bottom: 12%; font-size: clamp(3.4rem, 16vw, 5rem); transform: rotate(-12deg); animation: slam 0.5s 0.2s both; }
+  .cover-title { position: absolute; left: 12px; right: 10px; top: 50px; font-family: var(--display); font-size: clamp(2.4rem, 12vw, 3.6rem); line-height: 0.95; text-transform: uppercase; }
+  h1 { font-size: clamp(2.6rem, 9vw, 4.4rem); margin: 0 0 8px; }
+  .kicker { display: block; font-size: 0.32em; letter-spacing: 0.1em; color: var(--red); margin-bottom: 6px; }
+  .hook { font-size: 1.15rem; font-weight: 800; margin: 0 0 16px; }
+  .lead-name { font-family: var(--display); font-weight: 400; letter-spacing: 0.03em; text-transform: uppercase; color: var(--red); }
+  .blurbs { list-style: none; padding: 0; margin: 18px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .blurbs li { background: var(--ink); color: #fff; padding: 2px 10px 0; font-family: var(--display); letter-spacing: 0.05em; text-transform: uppercase; transform: skew(-8deg); }
+  .blurbs b { font-weight: 400; color: var(--red); }
+  :global(.cover-editor) { margin-top: 6px; }
+  /* 目次 */
+  .toc { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+  .toc-row {
+    position: relative; display: grid; grid-template-columns: auto 90px 1fr; gap: 12px; align-items: center; overflow: hidden;
+    background: #fff; border: 3px solid var(--ink); box-shadow: var(--shadow); padding: 8px 12px 8px 8px; color: var(--ink); text-decoration: none;
   }
-  /* 集中線っぽい放射の背景 */
-  .burst {
-    position: absolute; inset: -60%; z-index: 0; opacity: 0.55;
-    background: repeating-conic-gradient(from 0deg at 78% 50%, #fff 0deg 7deg, transparent 7deg 18deg);
-    animation: spin 40s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .copy, .hero-mascot { position: relative; z-index: 1; }
-  .kicker { display: inline-block; margin: 0 0 6px; font-size: 0.8rem; background: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 0 10px; }
-  h1 { font-size: clamp(1.6rem, 5vw, 2.5rem); margin: 4px 0 14px; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--pink); }
-  .hl { display: inline-block; margin-top: 4px; font-size: 0.62em; color: var(--yellow); text-shadow: 3px 3px 0 var(--ink); }
-  .hero-mascot { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
-  .hero-mascot :global(.mascot) { animation: bob 2.4s ease-in-out infinite; filter: drop-shadow(4px 6px 0 rgb(43 35 80 / 0.25)); }
-  .bubble {
-    position: relative; background: #fff; border: 3px solid var(--ink); border-radius: 16px; padding: 2px 12px; font-weight: 700;
-    margin-bottom: 4px; animation: pop-in 0.5s 0.3s both;
-  }
-  .bubble::after { content: ''; position: absolute; left: 50%; bottom: -10px; margin-left: -8px; border: 8px solid transparent; border-top-color: var(--ink); border-bottom: 0; }
-  @media (max-width: 560px) {
-    .hero { flex-direction: column-reverse; text-align: center; padding: 14px 14px 20px; }
-    .hero-mascot :global(.mascot) { width: 110px; height: 110px; }
-  }
+  .toc-row:hover { box-shadow: 6px 6px 0 var(--red); }
+  .ch { font-family: var(--display); font-size: 2.6rem; line-height: 1; width: 1.4em; text-align: center; }
+  .toc-row img { width: 90px; height: 120px; object-fit: cover; object-position: center 70%; border: 2px solid var(--ink); }
+  .toc-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; position: relative; z-index: 1; }
+  .new { font-family: var(--display); letter-spacing: 0.06em; font-size: 0.8rem; color: #fff; background: var(--red); padding: 0 8px; }
+  .toc-title { font-family: var(--display); font-size: 1.7rem; line-height: 1; text-transform: uppercase; }
+  .toc-hook { font-size: 0.88rem; font-weight: 600; line-height: 1.35; }
+  .toc-sfx { position: absolute; right: -4px; bottom: -6px; font-size: 3.4rem; opacity: 0.18; -webkit-text-stroke: 0; color: var(--ink); transform: rotate(-10deg); }
 </style>

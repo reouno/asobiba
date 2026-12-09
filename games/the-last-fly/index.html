@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>The Last Fly</title>
+<link rel="stylesheet" href="../_shared/manga.css">
+<style>
+  html, body { background: var(--ink); touch-action: none; }
+  #wrap { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+  canvas { display: block; outline: none; touch-action: none; }
+  #mute { position: absolute; right: 8px; bottom: 8px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" tabindex="0" aria-label="The Last Fly game"></canvas>
+  <button id="mute" class="icon-btn" aria-label="Sound on/off (M)">🔊</button>
+</div>
+<script src="../_sdk/portal-sdk.js"></script>
+<script src="../_shared/fx.js"></script>
+<script>
+/*
+ * The Last Fly：台所に残った最後のハエ。ハエたたきの影から逃げ続ける。
+ * 題材はばかばかしく、描き方は本気（CONCEPT.md）。ハエは真顔で、演出は劇画のまま。
+ * 縦 360x640 の論理座標で描き、画面に合わせて拡大する。
+ */
+(function () {
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var W = 360, H = 640, TOP = 64, KEY = 'the-last-fly:best';
+  var INK = '#0d0d0d', RED = '#e3001b', PAPER = '#f3eee2';
+  var DISPLAY = "Anton, Impact, 'Arial Narrow', sans-serif", SFXF = "DelaSFX, Anton, Impact, sans-serif";
+  // 素材（Gemini 生成のオリジナル）。swatter.webp の網の部分は 220px 角の中で中心 (110,49)、幅 76px
+  var flyImg = new Image(); flyImg.src = 'art/fly.webp';
+  var swImg = new Image(); swImg.src = 'art/swatter.webp';
+  var SW_CX = 110, SW_CY = 49, SW_HEAD = 76, HEAD = 96, SW_SCALE = HEAD / SW_HEAD;
+  var HALF = 44; // 当たり判定（網の半分の大きさより少し小さく。理不尽さを減らす）
+
+  var scale = 1, dpr = 1;
+  function resize() {
+    scale = Math.min(innerWidth / W, innerHeight / H);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px';
+    cv.width = Math.round(W * scale * dpr); cv.height = Math.round(H * scale * dpr);
+  }
+  addEventListener('resize', resize); resize();
+
+  // テーブルクロス（網点のチェック）は一度だけ描いておく
+  var bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  (function () {
+    var b = bg.getContext('2d');
+    b.fillStyle = PAPER; b.fillRect(0, 0, W, H);
+    for (var y = 0; y < H; y += 40) for (var x = 0; x < W; x += 40) {
+      if (((x + y) / 40) % 2) continue;
+      for (var dy = 2; dy < 40; dy += 5) for (var dx = 2; dx < 40; dx += 5) { b.fillStyle = 'rgba(0,0,0,.13)'; b.beginPath(); b.arc(x + dx, y + dy, 1.1, 0, 7); b.fill(); }
+    }
+    // パンくず
+    b.fillStyle = 'rgba(120,80,30,.35)';
+    for (var i = 0; i < 40; i++) { b.fillRect(Math.random() * W, TOP + Math.random() * (H - TOP), 2 + Math.random() * 3, 2 + Math.random() * 2); }
+  })();
+
+  var state = 'title', best = 0, last = 0, count = 0, countIdx = 0;
+  var p, swats, sugars, pops, splats, t, score, spawnAcc, sugarAcc, level, shake, flash, keys = {}, newBest, prevBest;
+  try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+
+  var muteBtn = document.getElementById('mute');
+  function syncMute() { muteBtn.textContent = FX.isMuted() ? '🔇' : '🔊'; }
+  syncMute();
+  muteBtn.addEventListener('click', function () { FX.toggleMute(); syncMute(); cv.focus(); });
+
+  function reset() {
+    p = { x: W / 2, y: H * 0.72, tx: W / 2, ty: H * 0.72, ang: -Math.PI / 2, vx: 0, vy: 0, dead: false };
+    swats = []; sugars = []; pops = []; splats = [];
+    t = 0; score = 0; spawnAcc = 0.6; sugarAcc = 0; level = 1; shake = 0; flash = 0; newBest = false;
+  }
+  function begin() {
+    if (state === 'count' || state === 'play') return;
+    FX.unlock(); reset(); state = 'count'; count = 0; countIdx = 0; FX.count(false);
+    Portal.started();
+  }
+
+  // ---- 操作：ドラッグ（指でもマウスでも、動かした分だけ飛ぶ）とキーボード ----
+  var drag = null;
+  function local(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
+  cv.addEventListener('pointerdown', function (e) {
+    FX.unlock(); cv.focus();
+    if (state === 'title' || (state === 'over' && !Portal.embedded)) { begin(); return; }
+    drag = local(e); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag || !p) return;
+    var q = local(e);
+    p.tx = clampX(p.tx + (q.x - drag.x) * 1.2); p.ty = clampY(p.ty + (q.y - drag.y) * 1.2); drag = q;
+  });
+  function endDrag() { drag = null; }
+  cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+  function clampX(x) { return Math.max(18, Math.min(W - 18, x)); }
+  function clampY(y) { return Math.max(TOP + 20, Math.min(H - 18, y)); }
+
+  function key(e, down) {
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    var map = { ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd' };
+    if (map[k]) { keys[map[k]] = down; e.preventDefault(); }
+    if (down && k === 'm') { FX.toggleMute(); syncMute(); }
+    if (down && (k === ' ' || k === 'Enter') && (state === 'title' || state === 'over')) { e.preventDefault(); begin(); }
+  }
+  addEventListener('keydown', function (e) { key(e, true); });
+  addEventListener('keyup', function (e) { key(e, false); });
+  Portal.onRestart(begin);
+
+  function popText(x, y, text, opt) { pops.push({ x: x, y: y, text: text, life: opt && opt.life || 0.8, size: opt && opt.size || 26, sfx: !opt || opt.sfx !== false, rot: (Math.random() - 0.5) * 0.5 }); }
+
+  // ---- ハエたたき ----
+  function spawnSwat() {
+    var aim = Math.random() < 0.55;
+    var x = aim ? p.x + (Math.random() - 0.5) * 60 : 30 + Math.random() * (W - 60);
+    var y = aim ? p.y + (Math.random() - 0.5) * 60 : TOP + 40 + Math.random() * (H - TOP - 70);
+    var warn = Math.max(0.45, 0.9 - (level - 1) * 0.07);
+    swats.push({ x: clampX(x), y: clampY(y), ang: Math.random() * Math.PI * 2, warn: warn, t: 0, hit: false, near: false });
+  }
+  function underHead(s, x, y, pad) {
+    // 叩く面の向きに合わせて、ハエの位置を網の座標に直して判定する
+    var c = Math.cos(-s.ang), sn = Math.sin(-s.ang), dx = x - s.x, dy = y - s.y;
+    var lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+    return Math.abs(lx) < HALF + pad && Math.abs(ly) < HALF + pad;
+  }
+
+  function update(dt) {
+    t += dt; score += dt * 10;
+    var lv = 1 + Math.floor(t / 15);
+    if (lv > level) { level = lv; FX.levelUp(); popText(W / 2, 170, 'ゴゴゴゴ', { size: 44, life: 1.2 }); popText(W / 2, 220, 'Level ' + level, { size: 34, sfx: false, life: 1.2 }); flash = 0.2; }
+
+    // 移動
+    var sp = 300;
+    if (keys.l) p.tx = clampX(p.tx - sp * dt); if (keys.r) p.tx = clampX(p.tx + sp * dt);
+    if (keys.u) p.ty = clampY(p.ty - sp * dt); if (keys.d) p.ty = clampY(p.ty + sp * dt);
+    var k = Math.min(1, dt * 16), nx = p.x + (p.tx - p.x) * k, ny = p.y + (p.ty - p.y) * k;
+    p.vx = (nx - p.x) / dt; p.vy = (ny - p.y) / dt; p.x = nx; p.y = ny;
+    if (Math.abs(p.vx) + Math.abs(p.vy) > 40) {
+      var want = Math.atan2(p.vy, p.vx), d = Math.atan2(Math.sin(want - p.ang), Math.cos(want - p.ang));
+      p.ang += d * Math.min(1, dt * 14);
+    }
+
+    // 出現（レベルで間隔が縮み、レベル3からは2本同時も）
+    spawnAcc -= dt;
+    if (spawnAcc <= 0) {
+      spawnSwat(); if (level >= 3 && Math.random() < 0.25 + level * 0.04) spawnSwat();
+      spawnAcc = Math.max(0.38, 1.05 - (level - 1) * 0.11) * (0.8 + Math.random() * 0.4);
+    }
+    sugarAcc += dt;
+    if (sugarAcc > 3.2 && sugars.length < 2) { sugarAcc = 0; sugars.push({ x: 30 + Math.random() * (W - 60), y: TOP + 40 + Math.random() * (H - TOP - 80), life: 5 }); }
+
+    for (var i = swats.length - 1; i >= 0; i--) {
+      var s = swats[i]; s.t += dt;
+      if (!s.hit && s.t >= s.warn) {
+        s.hit = true; shake = 0.16; FX.slam();
+        popText(s.x + 20, s.y - 40, 'バシッ', { size: 34, life: 0.5 });
+        if (underHead(s, p.x, p.y, -2)) return over(s);
+        if (underHead(s, p.x, p.y, 24)) { s.near = true; score += 20; popText(p.x, p.y - 34, 'ギリッ', { size: 26 }); popText(p.x, p.y - 6, '+20', { size: 20, sfx: false, life: 0.6 }); FX.blip(14); }
+      }
+      if (s.t > s.warn + 0.4) swats.splice(i, 1);
+    }
+    for (var j = sugars.length - 1; j >= 0; j--) {
+      var g = sugars[j]; g.life -= dt;
+      if (g.life <= 0) { sugars.splice(j, 1); continue; }
+      if (Math.abs(g.x - p.x) < 24 && Math.abs(g.y - p.y) < 24) {
+        sugars.splice(j, 1); score += 50; FX.coin(); popText(g.x, g.y - 20, 'ペロッ', { size: 24 }); popText(g.x, g.y + 6, '+50', { size: 20, sfx: false, life: 0.6 });
+      }
+    }
+  }
+  function over(s) {
+    state = 'over'; p.dead = true; p.x = s.x + (p.x - s.x) * 0.5; p.y = s.y + (p.y - s.y) * 0.5;
+    shake = 0.5; flash = 0.4; FX.ko();
+    for (var i = 0; i < 9; i++) splats.push({ x: p.x + (Math.random() - 0.5) * 70, y: p.y + (Math.random() - 0.5) * 70, r: 3 + Math.random() * 9 });
+    popText(p.x, p.y - 70, 'グシャッ', { size: 64, life: 99 });
+    var sc = Math.floor(score);
+    prevBest = best;
+    if (sc > best) { best = sc; newBest = true; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
+    Portal.reportScore(sc, 'Survived ' + t.toFixed(1) + ' s · Level ' + level);
+  }
+  function tickFx(dt) {
+    for (var j = pops.length - 1; j >= 0; j--) { pops[j].life -= dt; pops[j].y -= 18 * dt; if (pops[j].life <= 0) pops.splice(j, 1); }
+    shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt);
+  }
+
+  // ---- 描画 ----
+  function outlined(s, x, y, size, font, fill, stroke, lw, rot) {
+    ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot);
+    ctx.font = size + 'px ' + font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = lw || Math.max(4, size / 5); ctx.strokeStyle = stroke || INK; ctx.strokeText(s, 0, 0);
+    ctx.fillStyle = fill || '#fff'; ctx.fillText(s, 0, 0); ctx.restore();
+  }
+  function drawSwat(s) {
+    var k = Math.min(1, s.t / s.warn);
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.ang);
+    if (!s.hit) {
+      // 影：近づくほど小さく濃く。最後の 25% は赤い縁で「来るぞ」
+      var sc = 1.6 - 0.6 * k;
+      ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(0,0,0,' + (0.08 + 0.42 * k) + ')';
+      ctx.fillRect(-HEAD / 2, -HEAD / 2, HEAD, HEAD);
+      ctx.fillRect(-7, HEAD / 2, 14, 150);
+      if (k > 0.75) { ctx.strokeStyle = RED; ctx.lineWidth = 4 / sc; ctx.strokeRect(-HEAD / 2, -HEAD / 2, HEAD, HEAD); }
+    } else {
+      var a = Math.max(0, 1 - Math.max(0, s.t - s.warn - 0.2) / 0.2);
+      ctx.globalAlpha = a;
+      if (swImg.complete && swImg.naturalWidth) {
+        ctx.scale(SW_SCALE, SW_SCALE); ctx.drawImage(swImg, -SW_CX, -SW_CY);
+      } else { ctx.fillStyle = RED; ctx.fillRect(-HEAD / 2, -HEAD / 2, HEAD, HEAD); }
+    }
+    ctx.restore();
+    if (s.hit && s.t - s.warn < 0.15) {
+      // 叩きつけた瞬間の衝撃線
+      ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      for (var i = 0; i < 12; i++) { var a2 = i / 12 * Math.PI * 2, r1 = 62, r2 = 62 + 26; ctx.beginPath(); ctx.moveTo(s.x + Math.cos(a2) * r1, s.y + Math.sin(a2) * r1); ctx.lineTo(s.x + Math.cos(a2) * r2, s.y + Math.sin(a2) * r2); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
+  function drawSugar(g) {
+    var bob = Math.sin(g.life * 6) * 1.5, a = g.life < 1 ? (Math.sin(g.life * 30) > 0 ? 1 : 0.3) : 1;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(g.x, g.y + bob);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(0, -10); ctx.lineTo(10, -4); ctx.lineTo(10, 8); ctx.lineTo(0, 13); ctx.lineTo(-10, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(0, 2); ctx.lineTo(10, -4); ctx.moveTo(0, 2); ctx.lineTo(0, 13); ctx.stroke();
+    ctx.restore();
+  }
+  function drawFly(now) {
+    var size = 54;
+    ctx.save(); ctx.translate(p.x, p.y);
+    if (p.dead) {
+      ctx.fillStyle = INK; splats.forEach(function (s) { ctx.beginPath(); ctx.arc(s.x - p.x, s.y - p.y, s.r, 0, 7); ctx.fill(); });
+      ctx.rotate(p.ang + Math.PI / 2); ctx.scale(1.35, 0.4);
+    } else {
+      // ハエは止まっていても小刻みに震える。羽ばたきは横に伸び縮み
+      ctx.translate(Math.sin(now / 37) * 0.8, Math.cos(now / 29) * 0.8);
+      ctx.rotate(p.ang + Math.PI / 2); ctx.scale(1 + Math.sin(now / 18) * 0.06, 1);
+    }
+    if (flyImg.complete && flyImg.naturalWidth) ctx.drawImage(flyImg, -size / 2, -size / 2, size, size);
+    else { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+  function hud() {
+    ctx.fillStyle = INK; ctx.fillRect(0, 0, W, TOP - 8); ctx.fillStyle = RED; ctx.fillRect(0, TOP - 8, W, 5);
+    ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#aaa'; ctx.font = '11px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText('SCORE', 14, 18);
+    ctx.textAlign = 'right'; ctx.fillText('BEST', W - 14, 18);
+    ctx.fillStyle = '#fff'; ctx.font = '30px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText(String(Math.floor(score || 0)), 14, 48);
+    ctx.textAlign = 'right'; ctx.fillText(String(best), W - 14, 48);
+    ctx.fillStyle = RED; ctx.fillRect(W / 2 - 34, 14, 68, 30); ctx.fillStyle = '#fff'; ctx.font = '22px ' + DISPLAY; ctx.textAlign = 'center'; ctx.fillText('LV ' + (level || 1), W / 2, 38);
+  }
+
+  function draw(now) {
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 18 * shake / 0.3, (Math.random() - 0.5) * 18 * shake / 0.3);
+    ctx.drawImage(bg, 0, 0);
+    if (sugars) sugars.forEach(drawSugar);
+    // 影は下に、叩いたハエたたきはハエより上に描く
+    if (swats) swats.forEach(function (s) { if (!s.hit) drawSwat(s); });
+    if (p) drawFly(now);
+    if (swats) swats.forEach(function (s) { if (s.hit) drawSwat(s); });
+    pops.forEach(function (q) {
+      ctx.globalAlpha = Math.min(1, q.life * 3);
+      if (q.sfx) outlined(q.text, q.x, q.y, q.size, SFXF, '#fff', INK, 7, q.rot);
+      else outlined(q.text, q.x, q.y, q.size, DISPLAY, '#fff', RED, 6);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + flash + ')'; ctx.fillRect(0, 0, W, H); }
+    hud();
+
+    if (state === 'count') outlined(countIdx === 0 ? 'READY' : 'FLY!', W / 2, H * 0.45, 84, DISPLAY, '#fff', INK, 12, -0.08);
+    if (state === 'title') {
+      ctx.fillStyle = 'rgba(13,13,13,.55)'; ctx.fillRect(0, TOP, W, H - TOP);
+      outlined('THE LAST', W / 2, 200, 58, DISPLAY, '#fff', INK, 12, -0.05);
+      outlined('FLY', W / 2, 270, 96, DISPLAY, RED, INK, 14, -0.05);
+      ctx.fillStyle = '#fff'; ctx.font = '700 16px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Drag to fly. Get out from under the shadow.', W / 2, 340);
+      ctx.fillText('Arrow keys / WASD on PC.', W / 2, 364);
+      var sc = 1 + Math.sin(now / 200) * 0.05;
+      ctx.save(); ctx.translate(W / 2, 440); ctx.scale(sc, sc); outlined('TAP / SPACE TO START', 0, 0, 26, DISPLAY, '#fff', RED, 7); ctx.restore();
+    }
+    // 単体で開いたときだけ自前の結果を出す（ポータルの中では見開きをポータルが出す）
+    if (state === 'over' && !Portal.embedded && now - overAt > 700) {
+      ctx.fillStyle = 'rgba(13,13,13,.6)'; ctx.fillRect(0, TOP, W, H - TOP);
+      outlined(newBest ? 'NEW RECORD' : 'SWATTED', W / 2, 230, 50, DISPLAY, newBest ? '#fff' : RED, INK, 10, -0.05);
+      outlined(String(Math.floor(score)), W / 2, 300, 72, DISPLAY, '#fff', RED, 10);
+      ctx.fillStyle = '#fff'; ctx.font = '700 16px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(newBest ? (prevBest ? 'Your ghost is ' + (Math.floor(score) - prevBest) + ' behind you.' : 'Your ghost is born.') : 'Your ghost beat you by ' + (best - Math.floor(score)) + '.', W / 2, 360);
+      outlined('TAP / SPACE: RISE AGAIN', W / 2, 430, 26, DISPLAY, '#fff', RED, 7);
+    }
+  }
+
+  var overAt = 0;
+  function loop(now) {
+    var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    if (state === 'count') {
+      count += dt;
+      if (countIdx === 0 && count > 0.42) { countIdx = 1; FX.count(true); }
+      if (count > 0.75) { state = 'play'; }
+    } else if (state === 'play') { update(dt); if (state === 'over') overAt = now; }
+    tickFx(dt);
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+  reset();
+  if (document.fonts && document.fonts.load) { document.fonts.load('30px Anton').catch(function () {}); document.fonts.load('30px DelaSFX', 'バシッ').catch(function () {}); }
+  requestAnimationFrame(loop); Portal.ready();
+  // ポータルでは「Read & Play」を押した時点で始まる
+  if (Portal.embedded) begin();
+})();
+</script>
+</body>
+</html>

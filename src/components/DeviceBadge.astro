@@ -7,6 +7,6 @@ const icon = both ? '📱💻' : devices[0] === 'mobile' ? '📱' : '⌨️';
 ---
 <span class:list={['badge', { only: !both }]}><span aria-hidden="true">{icon}</span> {deviceLabel(devices)}</span>
 <style>
-  .badge { display: inline-flex; gap: 3px; align-items: center; font-size: 0.72rem; font-weight: 700; padding: 0 8px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; color: var(--ink); white-space: nowrap; }
-  .only { background: #fff0c2; }
+  .badge { display: inline-flex; gap: 3px; align-items: center; font-size: 0.72rem; font-weight: 700; padding: 0 8px; border: 2px solid var(--ink); background: #fff; color: var(--ink); white-space: nowrap; }
+  .only { background: var(--paper-dark); }
 </style>

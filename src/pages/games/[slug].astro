@@ -18,6 +18,9 @@ const { Content } = await render(game);
 const cat = CATEGORIES[game.data.category];
 const related = games.filter((g) => g.id !== game.id).slice(0, 6);
 const pcOnly = !game.data.devices.includes('mobile');
+const seriesNo = games.findIndex((g) => g.id === game.id) + 1;
+const sc = game.data.score;
+const fmtScore = (v: number) => `${v.toFixed(sc.decimals)}${sc.unit ? (sc.unit.length > 1 ? ' ' : '') + sc.unit : ''}`;
 
 const jsonLd = [
   videoGameJsonLd(game, Astro.site),
@@ -33,9 +36,13 @@ const jsonLd = [
 ];
 ---
 <Base title={`${game.data.title} - Play Free Online`} description={game.data.description} image={`/og/${game.id}.png`} type="article" jsonLd={jsonLd}>
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
-  <h1>{game.data.title}</h1>
-  <p class="meta"><DeviceBadge devices={game.data.devices} /> <span class="chip">Free</span> <span class="chip">🎮 {game.data.controls}</span></p>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Cover</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
+  <header class="series-head">
+    <p class="series-no">Series No.{String(seriesNo).padStart(2, '0')}</p>
+    <h1>{game.data.title}</h1>
+    <p class="logline">{game.data.logline}</p>
+    <p class="meta"><DeviceBadge devices={game.data.devices} /> <span class="chip">Free</span> <span class="chip">🎮 {game.data.controls}</span></p>
+  </header>
 
   <GamePlayer
     slug={game.id}
@@ -43,9 +50,28 @@ const jsonLd = [
     thumb={thumbPath(game)}
     orientation={game.data.orientation}
     pcOnly={pcOnly}
+    sfx={game.data.sfx}
     score={game.data.score}
+    rivals={game.data.rivals}
     next={related[0] && { href: gamePath(related[0].id), title: related[0].data.title }}
   />
+
+  {game.data.rivals.length > 0 && (
+    <section class="rivals" data-slug={game.id} data-better={sc.better} aria-labelledby="rivals-title">
+      <h2 id="rivals-title"><span class="tag-title"><span>Rivals</span></span></h2>
+      <ol>
+        {game.data.rivals.map((r) => (
+          <li data-score={r.score}>
+            <span class="r-name">{r.name}</span>
+            <span class="r-score">{fmtScore(r.score)}</span>
+            <span class="r-line">"{r.line}"</span>
+            <span class="r-down" hidden>Defeated</span>
+          </li>
+        ))}
+      </ol>
+      <p class="r-note">Rivals are characters of this series, not other players.</p>
+    </section>
+  )}
 
   <p class="desc">{game.data.description}</p>
 
@@ -55,22 +81,49 @@ const jsonLd = [
 
   {related.length > 0 && (
     <section>
-      <h2><span class="tag-title">🎲 More Games</span></h2>
+      <h2><span class="tag-title"><span>More in this issue</span></span></h2>
       <GameGrid games={related} />
     </section>
   )}
 </Base>
+<script>
+  // 自分のベストで倒したライバルに「Defeated」の判を押す
+  import { load } from '../../scripts/progress';
+  for (const sec of document.querySelectorAll<HTMLElement>('.rivals')) {
+    const best = load().best[sec.dataset.slug!];
+    if (best === undefined) continue;
+    const lower = sec.dataset.better === 'lower';
+    for (const li of sec.querySelectorAll<HTMLElement>('li')) {
+      const s = Number(li.dataset.score);
+      const down = lower ? best < s : best > s;
+      li.classList.toggle('is-down', down);
+      li.querySelector<HTMLElement>('.r-down')!.hidden = !down;
+    }
+  }
+</script>
 <style>
   .crumbs { font-size: 0.82rem; color: var(--muted); }
   .crumbs a { color: var(--muted); }
-  h1 { color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--pink); }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; margin: -2px 0 12px; }
-  .chip { border: 2px solid var(--ink); border-radius: 999px; padding: 0 10px; background: #fff; font-size: 0.75rem; font-weight: 700; }
-  .desc { margin-top: 16px; font-size: 1.02rem; }
+  .series-head { margin: 4px 0 12px; }
+  .series-no { display: inline-block; margin: 0; font-family: var(--display); letter-spacing: 0.1em; background: var(--red); color: #fff; padding: 1px 10px 0; transform: skew(-8deg); }
+  h1 { margin: 6px 0 4px; }
+  .logline { font-size: 1.1rem; font-weight: 800; margin: 0 0 10px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; margin: 0; }
+  .chip { border: 2px solid var(--ink); padding: 0 8px; background: #fff; font-size: 0.75rem; font-weight: 700; }
+  .rivals ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .rivals li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; background: #fff; border: 3px solid var(--ink); padding: 8px 12px; box-shadow: var(--shadow); }
+  .r-name { font-family: var(--display); font-size: 1.25rem; letter-spacing: 0.03em; text-transform: uppercase; }
+  .r-score { font-family: var(--display); font-size: 1.25rem; color: var(--red); }
+  .r-line { grid-column: 1 / -1; font-style: italic; font-size: 0.88rem; }
+  .rivals li.is-down { background: var(--paper-dark) var(--tone); color: var(--muted); }
+  .r-down { position: absolute; right: 12px; top: 50%; translate: 0 -50%; rotate: -10deg; font-family: var(--display); font-size: 1.4rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--red); border: 3px solid var(--red); padding: 0 8px; background: rgb(255 255 255 / 0.85); }
+  .r-down[hidden] { display: none; }
+  .r-note { font-size: 0.78rem; color: var(--muted); margin: 8px 0 0; }
+  .desc { margin-top: 20px; font-size: 1.02rem; }
   .body { margin-top: 18px; }
-  .body :global(h2) { display: inline-block; margin: 18px 0 8px; padding: 0 12px; background: var(--sky-soft); border: 2px solid var(--ink); border-radius: 10px; font-size: 1.1rem; }
+  .body :global(h2) { display: inline-block; margin: 18px 0 8px; padding: 2px 12px 0; background: var(--ink); color: #fff; font-size: 1.3rem; }
   .body :global(h2:first-child) { margin-top: 0; }
   .body :global(table) { border-collapse: collapse; }
   .body :global(th), .body :global(td) { border: 2px solid var(--ink); padding: 2px 12px; }
-  .body :global(th) { background: var(--pink-soft); }
+  .body :global(th) { background: var(--paper-dark); }
 </style>

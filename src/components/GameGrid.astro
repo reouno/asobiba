@@ -15,11 +15,11 @@ const { games, eagerCount = 0 } = Astro.props;
     const v = best[el.dataset.slug!];
     const out = el.querySelector<HTMLElement>('.best');
     if (v === undefined || !out) continue;
-    out.textContent = `★ ${formatScore(v, el.dataset.unit ?? '', Number(el.dataset.decimals ?? 0))}`;
+    out.textContent = `Your best ${formatScore(v, el.dataset.unit ?? '', Number(el.dataset.decimals ?? 0))}`;
     out.hidden = false;
   }
 </script>
 <style>
-  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
-  @media (min-width: 720px) { .grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  @media (min-width: 720px) { .grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); } }
 </style>

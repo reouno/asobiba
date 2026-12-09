@@ -15,6 +15,15 @@ const games = defineCollection({
     /** ゲーム画面の向き。iframe の比率に使う */
     orientation: z.enum(['portrait', 'landscape']),
     controls: z.string(),
+    /** 連載のあおり文（表紙・目次に出す一行）。英語で 90 文字以内 */
+    logline: z.string().max(90),
+    /** 連載を象徴するカタカナの擬音（目次や結果の見開きに出す） */
+    sfx: z.string().default('ドンッ'),
+    /**
+     * 連載のライバル（作中の架空キャラ。実在のプレイヤーではない）。
+     * score は better の向きで並べた「越えるべき記録」。line は負けている相手にかける煽り
+     */
+    rivals: z.array(z.object({ name: z.string(), score: z.number(), line: z.string() })).default([]),
     /** スコアの見せ方。ベスト記録の比較と表示に使う */
     score: z
       .object({
@@ -24,10 +33,8 @@ const games = defineCollection({
         decimals: z.number().int().min(0).max(3).default(0),
       })
       .default({ label: 'Score', unit: '', better: 'higher', decimals: 0 }),
-    /** サムネイル（16:9）。省略時は /thumbs/<slug>.svg。生成画像は WebP にして public/thumbs/ に置く */
+    /** 連載の扉絵（縦 9:16）。省略時は /series/<slug>.webp。Gemini で描いて WebP にし public/series/ に置く */
     thumb: z.string().optional(),
-    /** カード上のテーマ色（アニメ調の色分け） */
-    color: z.enum(['pink', 'sky', 'yellow', 'mint', 'lilac']).default('pink'),
     /** 将来の有料ゲーム用。初期版は free のみ */
     price: z.literal('free').default('free'),
     /** 将来のユーザー投稿用。初期版は運営のみ */
