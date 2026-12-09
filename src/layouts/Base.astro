@@ -44,7 +44,7 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
   <body>
     <header class="site-header">
       <a href="/" class="logo" aria-label={`${SITE.name} home`}>
-        <Mascot size={40} class="logo-mascot" />
+        <Mascot size={40} class="logo-mascot" eager />
         <span class="logo-text">{SITE.name}</span>
       </a>
       <nav aria-label="Categories">

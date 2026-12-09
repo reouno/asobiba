@@ -8,6 +8,7 @@ orientation: landscape
 controls: ← → arrow keys (or A / D)
 score: { label: Best, unit: pts, better: higher, decimals: 0 }
 color: sky
+thumb: /thumbs/block-dodge.webp
 publishedAt: 2026-12-08
 weight: 5
 ---

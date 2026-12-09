@@ -8,6 +8,7 @@ orientation: portrait
 controls: Tap / Click
 score: { label: Best time, unit: s, better: lower, decimals: 2 }
 color: pink
+thumb: /thumbs/number-touch.webp
 publishedAt: 2026-12-08
 weight: 10
 ---

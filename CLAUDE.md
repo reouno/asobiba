@@ -20,19 +20,21 @@
 - 配色: インク（輪郭・文字）`#2b2350`、ピンク `#ff5fa2` / `#ff3d8b`、イエロー `#ffd23f`、スカイ `#4cc9f0`、ミント `#3ee6b0`、ライラック `#a78bfa`。変数は `src/layouts/Base.astro` の `:root`
 - 形: 太い輪郭線（3〜4px、インク色）＋ずらしたベタ影（`4px 4px 0`）。角は大きめに丸める。見出しは白文字＋インクの縁取り＋ピンクの影
 - フォント: Fredoka（OFL、`public/fonts/` と `games/_shared/` に同梱。外部読み込みなし）
-- マスコット: 星の妖精「Kira」（仮）。ポータルは `src/components/Mascot.astro`、ゲーム内は `games/_shared/fx.js` の `FX.mascot()`。どちらもインラインSVG。mood は happy / cheer / oops
+- マスコット: 星の妖精「Kira」。Gemini 生成のイラスト。ポータルは `src/components/Mascot.astro`（`public/art/kira-<mood>.webp`、320px幅）、ゲーム内は `games/_shared/fx.js` の `FX.mascot()`（`games/_shared/art/kira-<mood>.webp`、200px幅）。mood は happy / cheer / oops。ファーストビューに出るものだけ `eager`
 - ゲーム共通: `games/_shared/anime.css`（ボタン・カード・アニメーション）と `games/_shared/fx.js`（WebAudio の効果音、ミュートは全ゲーム共通）
 - 中毒性の仕掛け: カウントダウン、コンボ、ニアミスボーナス、レベルアップ演出、ランク、ベスト更新の演出、「あと何秒/何点」の表示、即リトライ（Space / Enter / タップ）、ポータル側の連続プレイ日数とベスト記録（`src/scripts/progress.ts`、localStorage のみ）
 - 新しいゲームは frontmatter の `score`（ラベル・単位・高い/低いが良い）と `color` を必ず書く
 
 ## 画像・イラストの生成
 
-- 生成は Gemini（APIプロキシの MCP ツール `gemini_generate_image`）を使う。2026-12-08 時点ではクラウドの作業環境から結果のURLを落とせない（通信先の制限）ので、ツール側の対応待ち
+- 生成は Gemini（APIプロキシの MCP ツール `gemini_generate_image`）を使う。結果のURLはクラウドの作業環境から直接落とせないので、`get_file_data` でデータを受け取ってファイルにする。サイズは 512（キャラ）か 1K（サムネ）で足りる
+- キャラの別ポーズ・別表情は、最初の Kira の画像URLを `input_image_urls` に渡して「同じキャラで〜」と頼むと見た目が揃う
 - 版権に注意: 既存作品のキャラクター・ロゴ・固有の画風を真似ない。プロンプトに作品名・キャラクター名・作家名を入れない。生成物に既存キャラに似たものがあれば使わない
 - 容量に注意: WebP（またはAVIF）にして、表示サイズに合わせて縮小する。目安はサムネ 30KB 以下、ゲーム内の1枚 100KB 以下。初回表示に要らない画像は遅延読み込み
 - 変換は `npm run art -- <入力> <出力.webp> --w 640 --h 360 --max-kb 30`。キャラの切り抜きは緑ベタ背景（#00FF00）で生成して `--key-green` を付ける
 - サムネを WebP にしたら `public/thumbs/<slug>.webp` に置き、frontmatter に `thumb: /thumbs/<slug>.webp` を書く（OGP も自動でそれを使う）
-- 今のサムネとマスコットは手書きSVGの仮素材。Gemini の画像が取り込めるようになったら差し替える
+- SNS共有画像（OGP）用に大きめの版を `src/assets/og/<slug>.webp`（1040x585、90KB以下、配信はしない）に置くと、`/og/<slug>.png` がそれを使う
+- 生成元の画像（JPEG）はリポジトリに入れない
 - APIキーはリポジトリに置かない（このリポジトリは public）。ローカルは `.dev.vars` / 環境変数、CI や Cloudflare はシークレットに入れる。置き場所は未確定
 
 ## 構成
