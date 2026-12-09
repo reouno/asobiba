@@ -25,7 +25,7 @@ CONCEPT.md の「週刊少年バトル漫画誌」を形にしたもの。迷っ
 - フォント: 見出しは Anton（`--display`）、擬音のカタカナは Dela Gothic One のサブセット（`--sfx`、`DelaSFX`）。どちらも OFL で `public/fonts/` と `games/_shared/` に同梱、外部読み込みなし
 - 擬音（バキッ、バシッ、ゴゴゴ など）は日本の漫画の文法として残す。それ以外の UI 文言は英語
 - 擬音の選び方: 何がどう当たったか、どれだけ強いかで言葉を変える（板が割れる、手のひらが当たる、紙で叩き潰す、はそれぞれ別の音）。当たりや連打のように繰り返し起きる場面では同じ擬音を続けず、バシ→ベシ→ビシのように崩していく。連載の看板の擬音（frontmatter の `sfx`）は1つでよい
-- サイトの使い勝手: トップから連載を遊び始めるまでのタップは最小に。1画面に出す要素は、そこで決めることに要るものだけ。本文は読みやすい大きさと行間、タップ領域は指で押しやすい大きさ（目安 44px 以上）にする。尖りは見た目と言葉で出し、情報や飾りの量では出さない
+- サイトの使い勝手: トップから連載を遊び始めるまでのタップは最小に。1画面に出す要素は、そこで決めることに要るものだけ。本文は読みやすい大きさと行間、タップ領域は指で押しやすい大きさ（目安 44px 以上）にする。尖りは絵、言葉、演出、ゲームの中身で出し（CONCEPT.md と同じ並び）、情報や飾りの量では出さない。サイト内から連載へのリンクは `playPath()`（`#play` 付き）にして、開いた瞬間にゲームを始める
 - 編集長: 毒舌の編集長キャラ（Gemini 生成、オリジナル）。`src/components/Editor.astro`（`public/art/editor-<mood>.webp`）、ゲーム内は `FX.editor(mood)`（`games/_shared/art/`）。mood は sneer（いつもの皮肉）/ rage（負けたとき）/ smirk（記録更新）。台詞は `src/lib/editor.ts`。下品はNG、毒舌はOK
 - 敗北の見開き: ゲームがスコアを送ると、ポータル（`src/components/GamePlayer.astro`）が大きな擬音・スコア・自分のゴースト（自己ベスト）との差・次のライバル・編集長の一言を出し、「Rise again」で iframe を読み直さずに即再戦（`Portal.onRestart`）
 - ライバル: 各連載の frontmatter `rivals` に、その作品の登場人物（架空）とスコアを書く。実在のプレイヤーのように見せない（「Rivals are characters of this series」と明記）
@@ -51,7 +51,7 @@ CONCEPT.md の「週刊少年バトル漫画誌」を形にしたもの。迷っ
 ## 構成
 
 - ポータル: Astro の静的生成（`src/`）。ゲーム情報は `src/content/games/*.md`
-- ゲーム本体: `games/<slug>/`。本番は `play.<ドメイン>` の別オリジンから配信し、ゲームページで Play を押したときだけ iframe で読み込む
+- ゲーム本体: `games/<slug>/`。本番は `play.<ドメイン>` の別オリジンから配信し、ゲームページで Play を押したとき、またはサイト内の `#play` 付きリンクから来たときだけ iframe で読み込む
 - ゲームとポータルの連携は `games/_sdk/portal-sdk.js`（postMessage）だけを通す。ポイントやアイテム購入は将来ここに足す
 - 配信: Cloudflare Workers の静的アセット（`wrangler.jsonc` と `wrangler.play.jsonc`）
 - DB が必要になったら Supabase

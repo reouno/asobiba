@@ -11,8 +11,16 @@
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
   }
+  // まだ一度も触られていない（autoplay で止まっている）間の音は鳴らさない。
+  // 止まったまま予約すると、最初のタップでカウントダウンの音がまとめて鳴ってしまう
+  // ただしタップの最中に頼んだ音は、再開が間に合わなくても予約する（最初の1打を鳴らすため）
+  function live() {
+    var c = ac(); if (!c) return null;
+    var tapping = navigator.userActivation ? navigator.userActivation.isActive : false;
+    return c.state === 'running' || tapping ? c : null;
+  }
   function tone(freq, dur, type, vol, slide) {
-    if (muted) return; var c = ac(); if (!c) return;
+    if (muted) return; var c = live(); if (!c) return;
     var o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
     o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
@@ -21,7 +29,7 @@
   }
   /** 短いノイズ（打撃・破裂）。filter の周波数で「バキッ」（高め）〜「ドン」（低め）を作る */
   function noise(dur, vol, freq, q) {
-    if (muted) return; var c = ac(); if (!c) return;
+    if (muted) return; var c = live(); if (!c) return;
     if (!noiseBuf) {
       noiseBuf = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate);
       var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;

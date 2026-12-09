@@ -1,24 +1,22 @@
 ---
 // 連載カード（扉絵＋タイトル＋あおり）。目次以外の一覧で使う
 import type { Game } from '../lib/games';
-import { gamePath, thumbPath, isNew } from '../lib/games';
-import DeviceBadge from './DeviceBadge.astro';
+import { playPath, thumbPath } from '../lib/games';
 interface Props { game: Game; eager?: boolean }
 const { game, eager = false } = Astro.props;
 const s = game.data.score;
 ---
 <article class="card" data-slug={game.id} data-better={s.better} data-unit={s.unit} data-decimals={s.decimals}>
-  <a href={gamePath(game.id)}>
+  <a href={playPath(game.id)}>
     <div class="thumb">
       <img src={thumbPath(game)} alt="" width="225" height="400" loading={eager ? 'eager' : 'lazy'} decoding="async" />
-      {isNew(game) && <span class="new">NEW SERIES</span>}
       <span class="sfx card-sfx" aria-hidden="true">{game.data.sfx}</span>
     </div>
     <h3>{game.data.title}</h3>
   </a>
   <p class="logline">{game.data.logline}</p>
   <p class="meta">
-    <DeviceBadge devices={game.data.devices} />
+    {!game.data.devices.includes('mobile') && <span>⌨️ PC only</span>}
     <span class="best" hidden></span>
   </p>
 </article>
@@ -28,7 +26,6 @@ const s = game.data.score;
   .card a { text-decoration: none; color: inherit; display: block; }
   .thumb { position: relative; border-bottom: 3px solid var(--ink); overflow: hidden; background: var(--ink); }
   img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; object-position: center 70%; }
-  .new { position: absolute; top: 8px; left: -4px; font-family: var(--display); letter-spacing: 0.06em; color: #fff; background: var(--red); padding: 1px 10px 0; transform: rotate(-6deg); box-shadow: 2px 2px 0 var(--ink); }
   .card-sfx { position: absolute; right: 6px; bottom: 4px; font-size: 2.2rem; transform: rotate(-10deg); -webkit-text-stroke-width: 6px; }
   h3 { margin: 10px 10px 2px; }
   .logline { font-size: 0.85rem; margin: 0 10px 8px; line-height: 1.4; font-weight: 600; }

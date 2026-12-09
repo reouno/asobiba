@@ -1,10 +1,9 @@
 ---
 import Base from '../../layouts/Base.astro';
 import GamePlayer from '../../components/GamePlayer.astro';
-import DeviceBadge from '../../components/DeviceBadge.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import GameGrid from '../../components/GameGrid.astro';
-import { getGames, videoGameJsonLd, absolute, gamePath, thumbPath, type Game } from '../../lib/games';
+import { getGames, videoGameJsonLd, absolute, gamePath, playPath, thumbPath, type Game } from '../../lib/games';
 import { CATEGORIES } from '../../site.config';
 import { render } from 'astro:content';
 
@@ -42,7 +41,7 @@ const jsonLd = [
     <p class="series-no">Series No.{String(seriesNo).padStart(2, '0')}</p>
     <h1>{game.data.title}</h1>
     <p class="logline">{game.data.logline}</p>
-    <p class="meta"><DeviceBadge devices={game.data.devices} /> <span class="chip">Free</span> <span class="chip">🎮 {game.data.controls}</span></p>
+    <p class="meta">🎮 {game.data.controls}</p>
   </header>
 
   <GamePlayer
@@ -54,7 +53,7 @@ const jsonLd = [
     sfx={game.data.sfx}
     score={game.data.score}
     rivals={game.data.rivals}
-    next={related[0] && { href: gamePath(related[0].id), title: related[0].data.title }}
+    next={related[0] && { href: playPath(related[0].id), title: related[0].data.title }}
   />
 
   {game.data.rivals.length > 0 && (
@@ -109,8 +108,7 @@ const jsonLd = [
   .series-no { display: inline-block; margin: 0; font-family: var(--display); letter-spacing: 0.1em; background: var(--red); color: #fff; padding: 1px 10px 0; transform: skew(-8deg); }
   h1 { margin: 6px 0 4px; }
   .logline { font-size: 1.1rem; font-weight: 800; margin: 0 0 10px; }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; margin: 0; }
-  .chip { border: 2px solid var(--ink); padding: 0 8px; background: #fff; font-size: 0.75rem; font-weight: 700; }
+  .meta { font-size: 0.85rem; font-weight: 700; color: var(--muted); margin: 0; }
   .rivals ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .rivals li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; background: #fff; border: 3px solid var(--ink); padding: 8px 12px; box-shadow: var(--shadow); }
   .r-name { font-family: var(--display); font-size: 1.25rem; letter-spacing: 0.03em; text-transform: uppercase; }

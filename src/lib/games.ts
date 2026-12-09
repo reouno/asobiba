@@ -21,6 +21,11 @@ export function gamePath(slug: string): string {
   return `/games/${slug}/`;
 }
 
+/** サイト内の導線用。連載ページを開いた瞬間にゲームが始まる（Read & Play を押す1タップを省く） */
+export function playPath(slug: string): string {
+  return `${gamePath(slug)}#play`;
+}
+
 export function absolute(path: string, site: URL | undefined): string {
   return new URL(path, site ?? 'https://example.com').toString();
 }
@@ -49,11 +54,6 @@ export function videoGameJsonLd(game: Game, site: URL | undefined) {
 
 export function thumbPath(game: Game): string {
   return game.data.thumb ?? `/series/${game.id}.webp`;
-}
-
-/** 公開から14日以内なら NEW を付ける（ビルド時点で判定） */
-export function isNew(game: Game, now = new Date()): boolean {
-  return now.getTime() - game.data.publishedAt.getTime() < 14 * 86400_000;
 }
 
 /** 今週の号数（創刊週を No.1 とする） */

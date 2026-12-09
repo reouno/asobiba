@@ -105,8 +105,15 @@
   var app = $('app'), grid = $('grid'), nextEl = $('next'), timeEl = $('time'), bestEl = $('best'), fill = $('fill'), comboEl = $('combo');
   var titleEl = $('title'), countEl = $('countdown'), resultEl = $('result');
   var KEY = 'iron-palm:best', next = 1, t0 = 0, penalty = 0, raf = 0, state = 'title';
-  var combo = 0, lastHit = 0, hintTimer = 0;
-  var HIT_SFX = ['バキッ', 'バキィ', 'メキッ', 'ドガッ', 'バギャ'];
+  var combo = 0, lastHit = 0, hintTimer = 0, misses = 0;
+  // 割るたびに同じ擬音を続けない。バキッ→ベキッ→ボキッ…と崩していく（遅くても速くても）
+  var HIT_SFX = ['バキッ', 'ベキッ', 'ボキッ', 'ビキッ', 'バキ', 'ベキ'], nHit = 0, lastWord = '';
+  function hitWord(n, c) {
+    var w = n === 25 ? FINAL_HIT : c >= 5 && c % 5 === 0 ? 'バキバキッ' : HIT_SFX[(nHit++) % HIT_SFX.length];
+    if (w === lastWord) w = HIT_SFX[(nHit++) % HIT_SFX.length];
+    return (lastWord = w);
+  }
+  var FINAL_HIT = 'バキャアッ', MISS_SFX = ['ペチッ', 'ペシッ'];
   // 帯の基準（秒）。説明ページ（src/content/games/iron-palm.md）の表と合わせる
   var BELTS = [['Grandmaster', 14], ['Black belt', 18], ['Brown belt', 24], ['Green belt', 32], ['White belt', Infinity]];
 
@@ -162,7 +169,7 @@
       var now = performance.now();
       combo = now - lastHit < 700 ? combo + 1 : 1; lastHit = now;
       b.classList.remove('hint'); b.classList.add('done'); FX.smash(next);
-      sfxAt(b, HIT_SFX[(Math.random() * HIT_SFX.length) | 0]);
+      sfxAt(b, hitWord(next, combo));
       if (combo >= 5 && combo % 5 === 0) shake();
       next++; fill.style.width = ((next - 1) / 25 * 100) + '%';
       nextEl.textContent = next <= 25 ? next : '★';
@@ -174,6 +181,8 @@
       b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss');
       setTimeout(function () { b.classList.remove('miss'); }, 260);
       floatText(b, '+0.5s'); FX.miss();
+      // まちがえた板は割れずに手のひらが跳ね返る
+      sfxAt(b, MISS_SFX[(misses++) % MISS_SFX.length]);
       if (navigator.vibrate) navigator.vibrate(30);
     }
   }
@@ -181,7 +190,7 @@
   function countdown() {
     if (state === 'count' || state === 'play') return;
     FX.unlock(); build(); showBest();
-    next = 1; penalty = 0; combo = 0; nextEl.textContent = '1'; fill.style.width = '0'; timeEl.textContent = '0.00'; comboEl.textContent = '';
+    next = 1; penalty = 0; combo = 0; nHit = 0; lastWord = ''; nextEl.textContent = '1'; fill.style.width = '0'; timeEl.textContent = '0.00'; comboEl.textContent = '';
     titleEl.hidden = true; resultEl.hidden = true; countEl.hidden = false; state = 'count';
     Portal.started();
     // 再起は待たせない：READY → BREAK! の2拍だけ
