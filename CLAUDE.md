@@ -29,9 +29,10 @@ CONCEPT.md の「週刊少年バトル漫画誌」を形にしたもの。迷っ
 - 編集長: 毒舌の編集長キャラ（Gemini 生成、オリジナル）。`src/components/Editor.astro`（`public/art/editor-<mood>.webp`）、ゲーム内は `FX.editor(mood)`（`games/_shared/art/`）。mood は sneer（いつもの皮肉）/ rage（負けたとき）/ smirk（記録更新）。台詞は `src/lib/editor.ts`。下品はNG、毒舌はOK
 - 敗北の見開き: ゲームがスコアを送ると、ポータル（`src/components/GamePlayer.astro`）が大きな擬音・スコア・自分のゴースト（自己ベスト）との差・次のライバル・編集長の一言を出し、「Rise again」で iframe を読み直さずに即再戦（`Portal.onRestart`）
 - ライバル: 各連載の frontmatter `rivals` に、その作品の登場人物（架空）とスコアを書く。実在のプレイヤーのように見せない（「Rivals are characters of this series」と明記）
-- 読者アンケート: このブラウザのプレイ回数で連載を並べ、最下位に「打ち切り寸前」。サーバーがないうちは端末ごとの集計だと明記する
+- 読者アンケート: このブラウザのプレイ回数で連載を並べ、最下位に「打ち切り寸前」。集計をサーバーに移すまでは端末ごとの集計だと明記する
 - ゲーム共通: `games/_shared/manga.css` と `games/_shared/fx.js`（WebAudio の効果音、ミュートは全ゲーム共通、M キー）。SDK は `games/_sdk/portal-sdk.js`（v2: `started()`、`reportScore(value, label)`、`onRestart(fn)`、`embedded`）
 - ポータルの中ではゲームは結果画面を出さず、スコアを送るだけ（見開きはポータルが出す）。単体で開いたときだけ自前の結果を出す
+- 対戦の連載も同じ。1回のプレイは負けるまで続き（勝っている間はラウンドをまたいで続く。負けのない役にも負けの条件を決める）、負けたらスコアを送って、見開きと再起はポータルに任せる。役が違ってもスコアは同じ物差し（点）にし、どちらの役でも同じくらいの点になるよう配点を合わせる（連載の `score` と `rivals` は1つだから）。途中で閉じたり切れたりしたときは送らず、ゲームの中に「つなぎ直す」ボタンを1つ出す（結果画面ではない）。Rise again のあとは、次のラウンドや人の参加を待たせない（足りない席は CPU で埋める）。プレイが続く間のラウンドの順位表や途中経過はゲームの中に出してよい（結果画面ではなく試合の一部）。CPU は名前の横に必ず「CPU」と出し、人のふりはさせない。人の名前は自由入力にせず、ゲームが付ける（Fly #123 など）
 - 中毒性の仕掛け: 2拍のカウントダウン、コンボ、ニアミスボーナス、レベルアップ演出、ランク（帯）、ゴースト、ライバル撃破、即リトライ（Space / Enter / タップ）、連続プレイ日数（`src/scripts/progress.ts`、localStorage のみ）
 - 題材はばかばかしくてよいが、描き方は本気（劇画の熱さで、くだらない題材を真顔で）
 - 新しい連載は frontmatter に `logline`・`sfx`・`score`・`rivals` を書き、9:16 のポスターを `public/series/<slug>.webp` に置く
@@ -54,6 +55,7 @@ CONCEPT.md の「週刊少年バトル漫画誌」を形にしたもの。迷っ
 - ゲーム本体: `games/<slug>/`。本番は `play.<ドメイン>` の別オリジンから配信し、ゲームページで Play を押したとき、またはサイト内の `#play` 付きリンクから来たときだけ iframe で読み込む
 - ゲームとポータルの連携は `games/_sdk/portal-sdk.js`（postMessage）だけを通す。ポイントやアイテム購入は将来ここに足す
 - 配信: Cloudflare Workers の静的アセット（`wrangler.jsonc` と `wrangler.play.jsonc`）
+- 対戦: `worker/index.js` の Durable Object（SQLite 版で Workers Free の範囲）。ポータル（`wrangler.jsonc`）とゲーム配信（`wrangler.play.jsonc`）の両方の Worker が `/api/*` だけを受け（ほかは静的アセットのまま）、部屋はポータル側の Durable Object に置く。部屋は人がつないでいる間だけ動かし、数に上限を置く。ゲームはページと同じオリジンの `/api/` に WebSocket でつなぐ
 - DB が必要になったら Supabase
 
 ## 守ること
