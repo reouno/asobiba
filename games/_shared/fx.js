@@ -14,10 +14,15 @@
   // まだ一度も触られていない（autoplay で止まっている）間の音は鳴らさない。
   // 止まったまま予約すると、最初のタップでカウントダウンの音がまとめて鳴ってしまう
   // ただしタップの最中に頼んだ音は、再開が間に合わなくても予約する（最初の1打を鳴らすため）
+  // 触った直後（1秒以内）の音は、再開がまだ間に合っていなくても予約する（最初のタップの音を落とさない）。
+  // それより後は止まっている間は鳴らさない（裏に回ったタブなどで音がたまって、戻ったときにまとめて鳴るのを防ぐ）
+  var touchedAt = -1e9;
+  function touched() { touchedAt = Date.now(); if (ctx && ctx.state === 'suspended') ctx.resume(); }
+  ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown'].forEach(function (t) { addEventListener(t, touched, true); });
   function live() {
     var c = ac(); if (!c) return null;
     var tapping = navigator.userActivation ? navigator.userActivation.isActive : false;
-    return c.state === 'running' || tapping ? c : null;
+    return c.state === 'running' || tapping || Date.now() - touchedAt < 1000 ? c : null;
   }
   function tone(freq, dur, type, vol, slide) {
     if (muted) return; var c = live(); if (!c) return;
@@ -60,6 +65,8 @@
     /** 空振り・まちがい */
     miss: function () { tone(160, 0.16, 'square', 0.08, 80); },
     count: function (go) { tone(go ? 880 : 440, go ? 0.25 : 0.1, 'square', 0.12); },
+    /** 体当たり（ハエ同士のぶつかり） */
+    bump: function () { noise(0.08, 0.25, 500, 1.2); tone(180, 0.08, 'square', 0.08, 90); },
     /** 決着（重い一撃） */
     ko: function () { noise(0.45, 0.5, 400, 0.5); tone(70, 0.5, 'sawtooth', 0.18, 30); },
     win: function () { [392, 523, 659, 784].forEach(function (f, i) { setTimeout(function () { tone(f, 0.16, 'square', 0.1); }, i * 80); }); },

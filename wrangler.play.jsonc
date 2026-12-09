@@ -3,8 +3,15 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "asobiba-play",
   "compatibility_date": "2026-12-01",
+  // 対戦ゲームはページと同じオリジンの /api/swarm につなぐので、ここでも受けてポータル側の部屋（Durable Object）へ渡す
+  "main": "worker/index.js",
   "assets": {
     "directory": "./dist/play",
-    "not_found_handling": "404-page"
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "SWARM", "class_name": "SwarmRoom", "script_name": "asobiba" }]
   }
 }
