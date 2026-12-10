@@ -23,7 +23,6 @@ const DICT = {
   'Page not found': 'ページが見つからない',
   "This page doesn't exist, or it has moved.": 'このページはないか、移動した。',
   'See all games': 'すべてのゲームを見る',
-  'No games here yet.': 'ここにはまだゲームがない。',
 
   // ---- トップ・一覧 ----
   'Free browser games': '無料のブラウザゲーム',
@@ -38,6 +37,7 @@ const DICT = {
   'New best!': '自己ベスト更新！',
   'Game over': 'ゲームオーバー',
   'Now beat it.': '次はこれを超えよう。',
+  'You matched your best.': '自己ベストに並んだ。',
   Fullscreen: '全画面',
   'This game needs a keyboard. Play it on a PC.': 'このゲームはキーボードが要る。PCで遊ぼう。',
 
@@ -174,6 +174,9 @@ const DICT = {
   'TAP / SPACE: RISE AGAIN': 'タップかスペースで再起',
   SWATTED: '撃沈',
   'NEW RECORD': '新記録',
+  // 単体で開いたときの結果（the-last-fly / iron-palm の自前の結果画面）
+  'Your ghost is born.': 'あなたのゴーストが生まれた。',
+  '↻ Rise again': '↻ 再起',
 
   // ---- The Last Fly: Swarm（ゲーム） ----
   'Five flies. One swatter. Live.': 'ハエ5匹、ハエたたき1人。リアルタイム。',
@@ -203,6 +206,8 @@ const DICT = {
   Fly: 'ハエ',
   Swatter: 'ハエたたき',
   // CPU の名前（worker/index.js）
+  'Larva No. 9': '幼虫9号',
+  'Old Bluebottle': '老いぼれアオバエ',
   'Sticky Sam': 'ベタベタのサム',
   'Crumb Thief': 'パンくず泥棒',
   Buzzcut: 'ブンブン刈り',
@@ -274,6 +279,8 @@ const PATTERNS = [
   [/^Your best: (.+)$/, (m) => '自己ベスト：' + amt(m[1])],
   [/^(.+) better than your old best$/, (m) => '前の自己ベストを' + amt(m[1]) + '上回った'],
   [/^(\d+)-day streak$/, (m) => m[1] + '日連続'],
+  [/^Your ghost is (.+) behind you\.$/, (m) => 'ゴーストを' + amt(m[1]) + '引き離した。'],
+  [/^Your ghost beat you by (.+)\.$/, (m) => 'ゴーストに' + amt(m[1]) + '負けた。'],
   [/^(.+) is under (\d+) s\.$/, (m) => keep(m[1]) + 'は' + m[2] + '秒未満。'],
   [/^New record · (.+)$/, (m) => '新記録・' + keep(m[1])],
   [/^(\d+) HIT COMBO$/, (m) => m[1] + '連打コンボ'],

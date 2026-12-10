@@ -122,7 +122,9 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
         ? 'Now beat it.'
         : isBest
           ? `${fmt(Math.abs(v - prev!))} better than your old best`
-          : `Your best: ${fmt(prev!)} (${fmt(Math.abs(v - prev!))} to go)`;
+          : v === prev
+            ? 'You matched your best.'
+            : `Your best: ${fmt(prev!)} (${fmt(Math.abs(v - prev!))} to go)`;
 
       // ゲーム側の倒れる演出を少し見せてから結果を出す
       clearTimeout(showTimer);

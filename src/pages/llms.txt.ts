@@ -22,7 +22,7 @@ export const GET: APIRoute = async ({ site }) => {
     '',
     '## Categories',
     '',
-    ...Object.entries(CATEGORIES).map(([k, c]) => `- [${c.label}](${new URL(`/category/${k}/`, site)}): ${c.description}`),
+    ...Object.entries(CATEGORIES).filter(([k]) => games.some((g) => g.data.category === k)).map(([k, c]) => `- [${c.label}](${new URL(`/category/${k}/`, site)}): ${c.description}`),
     '',
   ];
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });

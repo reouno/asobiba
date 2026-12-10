@@ -6,10 +6,10 @@ import { CATEGORIES, type CategoryKey } from '../../site.config';
 
 export async function getStaticPaths() {
   const games = await getGames();
-  return (Object.keys(CATEGORIES) as CategoryKey[]).map((key) => ({
-    params: { category: key },
-    props: { key, games: games.filter((g) => g.data.category === key) },
-  }));
+  // ゲームのないカテゴリのページは作らない（一覧からも sitemap からも外れる）
+  return (Object.keys(CATEGORIES) as CategoryKey[])
+    .map((key) => ({ params: { category: key }, props: { key, games: games.filter((g) => g.data.category === key) } }))
+    .filter((p) => p.props.games.length > 0);
 }
 const { key, games } = Astro.props;
 const cat = CATEGORIES[key as CategoryKey];
@@ -21,8 +21,8 @@ const jsonLd = [{
   hasPart: games.map((g) => ({ '@type': 'VideoGame', name: g.data.title, url: absolute(gamePath(g.id), Astro.site) })),
 }];
 ---
-<Base title={`Free ${cat.label} Games`} description={`${cat.description} Play free ${cat.label.toLowerCase()} games in your browser, no download needed.`} jsonLd={jsonLd} noindex={games.length === 0}>
+<Base title={`Free ${cat.label} Games`} description={`${cat.description} Play free ${cat.label.toLowerCase()} games in your browser, no download needed.`} jsonLd={jsonLd}>
   <h1>{cat.label}</h1>
   <p class="muted">{cat.description}</p>
-  {games.length ? <GameGrid games={games} /> : <p>No games here yet. <a href="/">See all games</a></p>}
+  <GameGrid games={games} />
 </Base>
