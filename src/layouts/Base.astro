@@ -41,6 +41,21 @@ const issue = issueNo();
     {jsonLd.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
     <link rel="preload" href="/fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <AdScript />
+    <script is:inline>
+      // 作り手の確認用の日本語表示（CLAUDE.md「言語」）。?lang=ja / ?lang=en を端末に覚える。
+      // 日本語なら訳し終わるまで本文を隠す（英語がちらつかないように。読み込みに失敗しても 1.5 秒で出す）
+      (function () {
+        var d = document.documentElement, k = 'asobiba:lang', l = null;
+        try {
+          var q = new URLSearchParams(location.search).get('lang');
+          if (q === 'ja' || q === 'en') localStorage.setItem(k, q);
+          l = localStorage.getItem(k);
+        } catch (e) {}
+        if (l !== 'ja') return;
+        d.dataset.lang = 'ja'; d.classList.add('ja-wait');
+        setTimeout(function () { d.classList.remove('ja-wait'); }, 1500);
+      })();
+    </script>
   </head>
   <body>
     <header class="mast">
@@ -68,6 +83,10 @@ const issue = issueNo();
         var n = Math.floor((Date.now() - Date.parse(el.getAttribute('data-issue') + 'T00:00:00Z')) / 6048e5) + 1;
         if (n > 0) el.textContent = String(n);
       })();
+    </script>
+    <script>
+      import { initLang } from '../scripts/lang';
+      initLang();
     </script>
   </body>
 </html>
@@ -120,7 +139,7 @@ const issue = issueNo();
     background: var(--ink); color: #fff; padding: 8px 14px; border-bottom: 5px solid var(--red);
   }
   .mast-logo { display: flex; align-items: baseline; gap: 8px; text-decoration: none; color: #fff; min-width: 0; }
-  .weekly { font-family: var(--display); background: var(--red); color: #fff; padding: 1px 6px 0; font-size: 0.85rem; letter-spacing: 0.08em; transform: rotate(-4deg); }
+  .weekly { font-family: var(--display); background: var(--red); color: #fff; padding: 1px 6px 0; font-size: 0.95rem; letter-spacing: 0.08em; transform: rotate(-4deg); }
   .mast-name { font-family: var(--display); font-size: clamp(2rem, 9vw, 3rem); line-height: 1; letter-spacing: 0.02em; text-shadow: 3px 3px 0 var(--red); }
   .issue { font-family: var(--display); letter-spacing: 0.05em; }
   .issue b { font-weight: 400; font-size: 1.3em; }
@@ -140,12 +159,19 @@ const issue = issueNo();
   .panel { background: var(--card); border: 3px solid var(--ink); box-shadow: var(--shadow-lg); padding: 16px 18px; }
   .muted { color: var(--muted); }
   .colophon {
-    margin-top: 48px; background: var(--ink); color: #ddd; padding: 22px 16px 34px; font-size: 0.85rem;
+    margin-top: 48px; background: var(--ink); color: #ddd; padding: 22px 16px 34px; font-size: 0.95rem;
     display: flex; flex-direction: column; align-items: center; gap: 14px; border-top: 5px solid var(--red);
   }
   .colophon nav { display: flex; flex-wrap: wrap; gap: 0 18px; justify-content: center; }
   .colophon a { color: #fff; display: inline-block; padding: 12px 0; }
   .colophon .fine { margin: 0; color: #9a958b; }
+  /* 作り手の確認用の日本語表示（src/scripts/lang.ts） */
+  html.ja-wait body { visibility: hidden; }
+  .lang-back {
+    position: fixed; right: 12px; bottom: 12px; z-index: 50; font-family: var(--display); font-weight: 400; font-size: 1.1rem;
+    color: #fff; background: var(--ink); border: 2px solid #fff; padding: 6px 12px 4px; text-decoration: none; box-shadow: 3px 3px 0 var(--red);
+    min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  }
   @keyframes slam { 0% { transform: scale(2.4) rotate(-8deg); opacity: 0; } 60% { transform: scale(0.92) rotate(-8deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); } }
   @keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 4px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

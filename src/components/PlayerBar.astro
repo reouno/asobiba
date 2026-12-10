@@ -28,13 +28,13 @@
   }
 </script>
 <style>
-  .reader { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 14px; margin: 18px 0 4px; background: #fff var(--tone); }
+  .reader { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 14px; margin: 18px 0 4px; background: #fff; }
   .label { font-family: var(--display); letter-spacing: 0.08em; background: var(--ink); color: #fff; padding: 1px 10px 0; }
   .stat { display: inline-flex; gap: 5px; align-items: baseline; }
   .stat b { font-family: var(--display); font-weight: 400; font-size: 1.7rem; line-height: 1; color: var(--red); }
   .stat small { font-weight: 700; }
   /* ヒントは後から入るので、最初から1行ぶんの場所を取っておく */
-  .hint { font-size: 0.85rem; font-weight: 600; flex-basis: 100%; min-height: 1.3em; }
+  .hint { font-size: 1rem; font-weight: 600; flex-basis: 100%; min-height: 1.3em; }
   /* まだ1話も読んでいない人には出さない（伝えることがない） */
   .reader[data-state='new'] { display: none; }
 </style>

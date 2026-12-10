@@ -363,14 +363,14 @@
     if (b.who < 0) { x = W / 2; y = TOP + 34; } else { var f = flyPos(b.who); x = f.x || f.rx; y = (f.y || f.ry) - 46; }
     ctx.save(); ctx.globalAlpha = Math.min(1, b.life * 3);
     var who = nameOf(b.who);
-    ctx.font = '700 12px system-ui, sans-serif'; var nw = ctx.measureText(who).width;
-    ctx.font = BODY; var tw = Math.max(nw, ctx.measureText(b.text).width), bw = tw + 20, bh = 40;
+    ctx.font = '700 14px system-ui, sans-serif'; var nw = ctx.measureText(who).width;
+    ctx.font = BODY; var tw = Math.max(nw, ctx.measureText(b.text).width), bw = tw + 20, bh = 42;
     var bx = Math.max(4, Math.min(W - bw - 4, x - bw / 2)), by = Math.max(TOP + 2, y - bh);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
     ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(b.text, bx + 10, by + 34);
-    ctx.font = '700 12px system-ui, sans-serif'; ctx.fillStyle = '#333'; ctx.fillText(who, bx + 10, by + 15);
+    ctx.fillText(b.text, bx + 10, by + 36);
+    ctx.font = '700 14px system-ui, sans-serif'; ctx.fillStyle = '#333'; ctx.fillText(who, bx + 10, by + 16);
     ctx.restore();
   }
   function hud() {
@@ -378,7 +378,7 @@
     ctx.textBaseline = 'alphabetic';
     if (screen !== 'play') return; // 入る前は帯だけ
     // 左: 残りのハエ
-    ctx.fillStyle = '#aaa'; ctx.font = '11px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText('FLIES', 14, 18);
+    ctx.fillStyle = '#bbb'; ctx.font = '14px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText('FLIES', 14, 18);
     for (var i = 0; i < 5; i++) {
       var x = 20 + i * 19, y = 38;
       ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = flies[i].alive ? '#fff' : '#444'; ctx.fill();
@@ -392,7 +392,7 @@
     // このプレイの点（ラウンドをまたいで足していく）
     var cur = role === 'swatter' ? swPts : slot >= 0 ? flies[slot].pts : 0;
     var mine = down || ended ? run : run + cur;
-    ctx.fillStyle = '#aaa'; ctx.font = '11px ' + DISPLAY; ctx.textAlign = 'right'; ctx.fillText(role === 'swatter' ? 'YOU · SWATTER' : 'YOU · FLY', W - 14, 18);
+    ctx.fillStyle = '#bbb'; ctx.font = '14px ' + DISPLAY; ctx.textAlign = 'right'; ctx.fillText(role === 'swatter' ? 'YOU · SWATTER' : 'YOU · FLY', W - 14, 18);
     ctx.fillStyle = '#fff'; ctx.font = '28px ' + DISPLAY; ctx.fillText(String(mine), W - 14, 46);
   }
   function button(label, x, y, w, h, fn, primary) {
@@ -451,10 +451,10 @@
       ctx.fillStyle = '#fff'; ctx.font = BODY; ctx.textAlign = 'center';
       ctx.fillText('Five flies. One swatter. Live.', W / 2, 270);
       button('BE A FLY', 50, 310, 260, 64, function () { join('fly'); }, true);
-      ctx.fillStyle = '#fff'; ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('Dodge. Shove the others under the shadow.', W / 2, 396);
       button('BE THE SWATTER', 50, 430, 260, 64, function () { join('swatter'); }, false);
-      ctx.fillStyle = '#fff'; ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('Tap where it lands. Clear the kitchen.', W / 2, 516);
     } else if (screen === 'join') {
       outlined('FINDING A KITCHEN', W / 2, H * 0.45, 34, DISPLAY, '#fff', INK, 8, -0.05);
@@ -496,7 +496,7 @@
       ctx.fillRect(30, y - 13, W - 60, 26);
       ctx.fillStyle = isMe ? '#fff' : r.r === 'swatter' ? '#fff' : INK;
       ctx.font = '16px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText((i + 1) + '', 40, y + 1);
-      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.font = '600 14px system-ui, sans-serif';
       ctx.fillText((isMe ? 'You' : r.n) + (r.r === 'swatter' ? ' · swatter' : r.a ? '' : ' · swatted') + (r.c ? '  CPU' : ''), 62, y + 1);
       ctx.font = '16px ' + DISPLAY; ctx.textAlign = 'right'; ctx.fillText(String(r.p), W - 40, y + 1);
     });

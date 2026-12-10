@@ -67,6 +67,7 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
 <script>
   import { recordPlay, recordScore, formatScore, currentStreak, type Better } from '../scripts/progress';
   import { pick, DEFEAT_LINES, FIRST_LINES, BEST_LINES } from '../lib/editor';
+  import { currentLang } from '../scripts/lang';
   type PortalMsg = { source: 'portal-sdk'; type: string; value?: number; label?: string };
   type Rival = { name: string; score: number; line: string };
 
@@ -103,7 +104,7 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
     let frame: HTMLIFrameElement | null = null;
     let showTimer = 0;
 
-    const send = (type: string) => frame?.contentWindow?.postMessage({ source: 'portal', type }, expected);
+    const send = (type: string, data: Record<string, string> = {}) => frame?.contentWindow?.postMessage({ source: 'portal', type, ...data }, expected);
 
     const playBtn = el.querySelector<HTMLButtonElement>('.play')!;
     playBtn.addEventListener('click', () => {
@@ -112,6 +113,8 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       frame.title = el.dataset.title!;
       frame.setAttribute('sandbox', el.dataset.sandbox!);
       frame.allow = 'fullscreen; autoplay; gamepad';
+      // ゲームの表示言語はポータルが伝える（作り手の確認用の日本語表示。portal-sdk.js が受ける）
+      frame.addEventListener('load', () => send('lang', { lang: currentLang() }));
       gate.replaceWith(frame);
       tools.hidden = false;
       // スマホでは盤面が画面に収まるよう、遊ぶ場所を画面の上端に合わせる
@@ -220,7 +223,7 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
   .stage:fullscreen { max-width: none; max-height: none; border: 0; }
   .play { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; font-size: 1.6rem; white-space: nowrap; animation: throb 1.2s ease-in-out infinite; }
   @keyframes throb { 50% { scale: 1.07; } }
-  .note { font-size: 0.85rem; font-weight: 700; background: var(--paper-dark); border: 2px solid var(--ink); padding: 4px 10px; margin: 10px 0 0; }
+  .note { font-size: 0.95rem; font-weight: 700; background: var(--paper-dark); border: 2px solid var(--ink); padding: 4px 10px; margin: 10px 0 0; }
   .tools { display: flex; gap: 12px; align-items: center; margin-top: 10px; font-size: 0.9rem; }
   .tools[hidden] { display: none; }
   .fs { font: inherit; font-weight: 700; border: 2px solid var(--ink); background: #fff; color: var(--ink); padding: 2px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
@@ -250,16 +253,16 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
   .sp-label[hidden] { display: none; }
   .sp-rival { max-width: 34ch; border: 2px solid currentColor; padding: 6px 10px; margin-top: 4px; }
   .sp-rival[hidden] { display: none; }
-  .sp-rival-name { font-weight: 800; font-size: 0.9rem; }
-  .sp-rival-line { font-style: italic; font-size: 0.88rem; opacity: 0.9; }
+  .sp-rival-name { font-weight: 800; font-size: 1rem; }
+  .sp-rival-line { font-style: italic; font-size: 0.95rem; }
   .sp-rival.is-down { background: var(--red); color: #fff; border-color: var(--red); }
   .sp-rival.is-down .sp-rival-name { font-family: var(--display); font-weight: 400; font-size: 1.3rem; letter-spacing: 0.04em; text-transform: uppercase; }
-  .sp-ghost { font-size: 0.85rem; font-weight: 700; opacity: 0.85; }
+  .sp-ghost { font-size: 1rem; font-weight: 700; }
   .sp-editor { display: flex; align-items: center; gap: 8px; max-width: 36ch; margin: 2px 0; text-align: left; }
   .sp-editor-img { flex-shrink: 0; width: 84px; height: 84px; object-fit: contain; }
-  .sp-editor-line { background: #fff; color: var(--ink); border: 3px solid var(--ink); padding: 6px 10px; font-weight: 800; font-size: 0.88rem; line-height: 1.3; }
+  .sp-editor-line { background: #fff; color: var(--ink); border: 3px solid var(--ink); padding: 6px 10px; font-weight: 800; font-size: 1rem; line-height: 1.3; }
   .rise { font-size: 1.6rem; padding: 10px 30px 8px; margin-top: 4px; box-shadow: 5px 5px 0 #fff; }
   .is-best .rise { box-shadow: 5px 5px 0 var(--ink); }
-  .sp-next { color: inherit; font-size: 0.85rem; margin-top: 4px; }
+  .sp-next { color: inherit; font-size: 0.95rem; margin-top: 4px; }
   @media (max-height: 640px) { .sp-editor-img { width: 60px; height: 60px; } .sp-sfx { font-size: 3rem; } }
 </style>

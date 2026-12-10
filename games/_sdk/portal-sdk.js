@@ -5,12 +5,27 @@
  *
  * 結果画面はポータル側（誌面の枠）が出す。ポータルに埋め込まれているとき（Portal.embedded）、
  * ゲームは自前の結果画面を出さず、Portal.onRestart で「再起」を受けて即座に次の回を始める。
+ *
+ * 作り手の確認用の日本語表示（CLAUDE.md「言語」）もここで受ける。埋め込まれているときはポータルが伝える言語だけに従い、
+ * 単体で開いたときはゲーム自身の ?lang=ja / ?lang=en（端末に覚える）に従う。日本語のときだけ ../_shared/ja.js を読み、
+ * DOM の文と canvas に描く文を訳す。ゲーム側は何もしなくてよい（Portal.lang で今の言語は読める）。
  */
 (function () {
   var parentOrigin = '*';
   try { if (document.referrer) parentOrigin = new URL(document.referrer).origin; } catch (e) {}
   var embedded = window.parent !== window;
   var restartHandlers = [];
+  var sdkSrc = (document.currentScript && document.currentScript.src) || location.href;
+  var jaLoading = null;
+  function setLang(lang) {
+    if (lang !== 'ja' || jaLoading) return;
+    window.Portal.lang = 'ja';
+    jaLoading = import(new URL('../_shared/ja.js', sdkSrc).href).then(function (ja) {
+      ja.patchCanvas();
+      if (document.body) ja.translateDom();
+      else document.addEventListener('DOMContentLoaded', function () { ja.translateDom(); });
+    }).catch(function (err) { console.error(err); });
+  }
   function send(type, data) {
     if (!embedded) return;
     var msg = { source: 'portal-sdk', type: type };
@@ -21,13 +36,17 @@
     if (e.source !== window.parent) return;
     if (parentOrigin !== '*' && e.origin !== parentOrigin) return;
     var m = e.data;
-    if (!m || m.source !== 'portal' || m.type !== 'restart') return;
+    if (!m || m.source !== 'portal') return;
+    if (m.type === 'lang') return setLang(m.lang);
+    if (m.type !== 'restart') return;
     restartHandlers.forEach(function (fn) { try { fn(); } catch (err) { console.error(err); } });
   });
   window.Portal = {
     version: 2,
     /** ポータルに埋め込まれているか */
     embedded: embedded,
+    /** 表示言語。ふだんは 'en'。作り手の確認用の日本語表示のときだけ 'ja' */
+    lang: 'en',
     /** ゲームの読み込みが終わった */
     ready: function () { send('ready', {}); },
     /** 1回分のプレイが始まった（ポータルは結果の見開きを閉じる） */
@@ -45,4 +64,12 @@
     /** ゲーム内アイテム購入（将来）。今は常に失敗 */
     purchaseItem: function () { return Promise.resolve({ ok: false, reason: 'not_available' }); }
   };
+  // 単体で開いたときだけ、ゲーム自身の ?lang を使う（埋め込み時はポータルの言語が優先）
+  if (!embedded) {
+    try {
+      var q = new URLSearchParams(location.search).get('lang');
+      if (q === 'ja' || q === 'en') localStorage.setItem('asobiba:lang', q);
+      setLang(localStorage.getItem('asobiba:lang'));
+    } catch (e) {}
+  }
 })();

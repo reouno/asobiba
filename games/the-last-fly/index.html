@@ -254,7 +254,7 @@
   }
   function hud() {
     ctx.fillStyle = INK; ctx.fillRect(0, 0, W, TOP - 8); ctx.fillStyle = RED; ctx.fillRect(0, TOP - 8, W, 5);
-    ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#aaa'; ctx.font = '11px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText('SCORE', 14, 18);
+    ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#bbb'; ctx.font = '14px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText('SCORE', 14, 18);
     ctx.textAlign = 'right'; ctx.fillText('BEST', W - 14, 18);
     ctx.fillStyle = '#fff'; ctx.font = '30px ' + DISPLAY; ctx.textAlign = 'left'; ctx.fillText(String(Math.floor(score || 0)), 14, 48);
     ctx.textAlign = 'right'; ctx.fillText(String(best), W - 14, 48);
