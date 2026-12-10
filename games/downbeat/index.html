@@ -95,7 +95,7 @@
   function layer() { var n = 0; LAYERS.forEach(function (l) { if (combo >= l.at) n++; }); return n; }
 
   // ---- 進行 ----
-  var state = 'title', best = 0, score = 0, combo = 0, maxCombo = 0, hearts = 3, bpm = 90;
+  var state = 'title', best = 0, score = 0, combo = 0, maxCombo = 0, hearts = 3, bpm = 90, playBpm = 90; // bpm は作っている小節（少し先）、playBpm は今鳴っているテンポ
   var notes = [], ticks = [], beats = [], genT = 0, barN = 0, mel = 4, judge = null, bursts = [], newBest = false, overAt = 0, shownLayer = 0, layerFlash = 0;
   try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
   function lat() { return Math.max(0, Math.min(0.25, ac.outputLatency || ac.baseLatency || 0)); }
@@ -105,7 +105,7 @@
     var b = 60 / bpm, s = b / 4, t0 = genT;
     if (barN === 0) {
       // 最初の1小節はカウント（4拍）だけ
-      for (var c = 0; c < 4; c++) ticks.push({ t: t0 + c * b, slot: c * 4, bar: 0, count: 4 - c });
+      for (var c = 0; c < 4; c++) ticks.push({ t: t0 + c * b, slot: c * 4, bar: 0, count: 4 - c, b: b });
     } else {
       var phrase = Math.floor((barN - 1) / 4), lvl = Math.min(3, Math.ceil(phrase / 2));
       var use = barN === 1 ? 0 : Math.random() < 0.6 ? lvl : Math.floor(Math.random() * (lvl + 1));
@@ -132,7 +132,7 @@
     while (ticks.length && ticks[0].t < horizon) {
       var k = ticks.shift(), L = layer();
       if (k.t < ac.currentTime - 0.05) continue;
-      if (k.slot % 4 === 0) { kick(k.t, k.count ? 0.7 : 0.9); beats.push(k.t); }
+      if (k.slot % 4 === 0) { kick(k.t, k.count ? 0.7 : 0.9); beats.push(k.t); playBpm = Math.round(60 / k.b); }
       if (k.count) { var e = env(k.t, 0.12, 0.08); osc('square', k.count === 1 ? 880 : 660, k.t, 0.08, e); continue; }
       if (L >= 1 && k.slot % 2 === 0) hat(k.t, k.slot % 4 === 2);
       if (L >= 2 && (k.slot === 0 || k.slot === 6 || k.slot === 10)) bass(k.t, ROOTS[k.chord], k.b * (k.slot === 0 ? 1.4 : 0.9));
@@ -144,7 +144,7 @@
   setInterval(sched, 25);
 
   function reset() {
-    score = 0; combo = 0; maxCombo = 0; hearts = 3; bpm = 90; notes = []; ticks = []; beats = []; barN = 0; mel = 4;
+    score = 0; combo = 0; maxCombo = 0; hearts = 3; bpm = 90; playBpm = 90; notes = []; ticks = []; beats = []; barN = 0; mel = 4;
     judge = null; bursts = []; newBest = false; shownLayer = 0; layerFlash = 0;
   }
   function start() {
@@ -183,9 +183,9 @@
     if (hearts <= 0) over();
   }
   function over() {
-    state = 'over'; overAt = performance.now(); ticks = [];
+    state = 'over'; overAt = performance.now(); ticks = []; notes = []; // 止まったあとにリングを飛ばさない
     if (score > best) { best = score; newBest = true; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
-    Portal.reportScore(score, 'Max combo ' + maxCombo + ' · ' + bpm + ' BPM');
+    Portal.reportScore(score, 'Max combo ' + maxCombo + ' · ' + playBpm + ' BPM');
   }
 
   var muteBtn = document.getElementById('mute');
@@ -222,7 +222,7 @@
   function ring(r, w, color, alpha) { g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.arc(CX, CY, Math.max(1, r), 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
   function draw() {
     g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-    var t = now(), L = state === 'play' || state === 'count' ? layer() : 0, b = 60 / bpm;
+    var t = now(), L = state === 'play' || state === 'count' ? layer() : 0, b = 60 / playBpm;
     // 楽器が増えるほど背景が明るくなる
     var bgL = 7 + L * 3 + layerFlash * 10;
     g.fillStyle = 'hsl(258, 35%, ' + bgL + '%)'; g.fillRect(0, 0, W, H);
@@ -272,7 +272,7 @@
       g.fillStyle = 'rgba(15,13,26,.85)'; g.fillRect(0, 0, W, H);
       text(newBest ? 'NEW RECORD' : 'SONG OVER', CX, 220, 36, newBest ? GOLD : '#fff');
       text(String(score), CX, 296, 60, '#fff');
-      text('Max combo ' + maxCombo + ' · ' + bpm + ' BPM', CX, 336, 16, '#cbd5e1');
+      text('Max combo ' + maxCombo + ' · ' + playBpm + ' BPM', CX, 336, 16, '#cbd5e1');
       text('TAP / SPACE TO PLAY AGAIN', CX, 420, 20, ACCENT);
     }
   }
@@ -285,14 +285,14 @@
     }
     if (state === 'play' || state === 'count') {
       if (mult() > 1) text('x' + mult(), 14, 76, 16, GOLD, 'left');
-      text(bpm + ' BPM', CX, H - 24, 14, '#a5a0c0');
+      text(playBpm + ' BPM', CX, H - 24, 14, '#a5a0c0');
     }
   }
 
   var last = 0;
   function loop(ms) {
     var dt = Math.min(0.05, (ms - (last || ms)) / 1000); last = ms;
-    if (state === 'count' && notes.length && now() >= notes[0].t - (60 / bpm) * 0.5) state = 'play';
+    if (state === 'count' && notes.length && now() >= notes[0].t - (60 / playBpm) * 0.5) state = 'play';
     if (state === 'count' || state === 'play') {
       var t = now();
       for (var i = 0; i < notes.length && state === 'play'; i++) {

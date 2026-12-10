@@ -79,13 +79,13 @@ const DICT = {
   'You against three CPU riders. Cut them off before they cut you off.': 'CPU 3台と勝負。先に行く手をふさいだほうが勝つ。',
   'Draw a line as you ride and cut off three CPU riders. Be the last one moving to clear the round. Each round is faster and the CPUs get smarter.':
     '走りながら線を引き、CPU 3台の行く手をふさぐ。最後まで走っていればラウンド突破。ラウンドごとに速くなり、CPUも賢くなる。',
-  'Swipe, or tap the left or right half to turn / Arrow keys or WASD': 'スワイプか、画面の左右半分をタップして曲がる／矢印キーかWASD',
-  'Four riders, one arena. Everyone leaves a solid line behind them, and touching any line or the wall ends that rider. You ride the yellow one. The other three are CPU players, and their names are always marked CPU.':
-    '4台が1つの場所を走る。走ったあとには線が残り、どの線でも壁でも、触れたらその車は終わり。あなたは黄色。ほかの3台はCPUで、名前の横に必ずCPUと出る。',
+  'Swipe, or tap the left or right half of the screen / Arrow keys or WASD': 'スワイプか、画面の左右半分をタップ／矢印キーかWASD',
+  'You and three CPU riders share the arena. Everyone leaves a solid line behind them, and touching any line or the wall ends that rider. You ride the yellow one. The other three are CPU players, and their names are always marked CPU.':
+    'あなたとCPU 3台が同じ場所を走る。走ったあとには線が残り、どの線でも壁でも、触れたらその車は終わり。あなたは黄色。ほかの3台はCPUで、名前の横に必ずCPUと出る。',
   'Be the last one still moving and you clear the round. The next round starts right away, a little faster, with CPUs that plan further ahead and start cutting across your path. Crash once and the run is over.':
     '最後まで走っていればラウンド突破。次のラウンドはすぐに始まり、少し速くなる。CPUは先を読み、あなたの行く手を横切ってくるようになる。1回ぶつかったら終わり。',
-  'On a phone, swipe in the direction you want to go, or tap the left or right half of the screen to turn that way. On a PC, use the arrow keys or WASD.':
-    'スマホは行きたい方向へスワイプするか、画面の左半分か右半分をタップしてその向きに曲がる。PCは矢印キーかWASD。',
+  'On a phone, swipe in the direction you want to go, or tap the left or right half of the screen to turn left or right as seen from your rider. On a PC, use the arrow keys or WASD.':
+    'スマホは行きたい方向へスワイプする。画面の左半分か右半分をタップすると、自分の車から見て左か右に曲がる。PCは矢印キーかWASD。',
   'Ride right next to another rider’s line and points keep coming. The longer you hold it, the faster they come':
     'ほかの車の線のすぐ横を走っている間は点が入り続ける。長く続けるほど速く増える',
   'A CPU that crashes into your line: +50': 'CPUがあなたの線にぶつかると+50点',
