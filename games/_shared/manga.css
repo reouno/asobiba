@@ -2,7 +2,7 @@
 @font-face { font-family: 'Anton'; font-weight: 400; font-display: swap; src: url('anton-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'DelaSFX'; font-weight: 400; font-display: swap; src: url('dela-gothic-one-sfx.woff2') format('woff2'); }
 :root {
-  --ink: #0d0d0d; --paper: #f3eee2; --paper-dark: #e4dccb; --red: #e3001b;
+  --ink: #0d0d0d; --paper: #f3eee2; --paper-dark: #e4dccb; --red: #e3001b; --red-dark: #a50014;
   --display: 'Anton', Impact, 'Arial Narrow', sans-serif;
   --sfx: 'DelaSFX', 'Anton', Impact, sans-serif;
   --tone: radial-gradient(rgb(0 0 0 / 0.16) 1.1px, transparent 1.4px) 0 0 / 6px 6px;

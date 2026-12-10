@@ -55,15 +55,15 @@ const { games } = Astro.props;
   .name { font-family: var(--display); font-weight: 400; font-size: 1.3rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
   /* 行のどこを押しても連載に入れる */
   .name::after { content: ''; position: absolute; inset: 0; }
-  .votes { font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
+  .votes { font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
   .votes b { font-family: var(--display); font-weight: 400; font-size: 1.3rem; }
-  .is-bottom { background: #fff var(--tone-dark); }
-  .is-bottom .name, .is-bottom .votes { color: var(--ink); background: #fff; padding: 0 4px; }
+  /* 最下位（打ち切り候補）。文字の下に網点は敷かない（読みにくくなる） */
+  .is-bottom { background: var(--paper-dark); border-style: dashed; }
   .is-bottom .votes { margin-top: 14px; }
   .axe {
-    position: absolute; right: 10px; top: -12px; font-family: var(--display); letter-spacing: 0.06em; font-size: 0.85rem;
+    position: absolute; right: 10px; top: -12px; font-family: var(--display); letter-spacing: 0.06em; font-size: 0.95rem;
     color: #fff; background: var(--red); border: 2px solid var(--ink); padding: 0 8px; transform: rotate(-3deg);
   }
   .axe[hidden] { display: none; }
-  .note { font-size: 0.78rem; color: var(--muted); margin: 10px 0 0; }
+  .note { font-size: 0.875rem; color: var(--muted); margin: 10px 0 0; }
 </style>
