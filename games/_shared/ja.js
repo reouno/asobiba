@@ -288,6 +288,7 @@ const DICT = {
   'Lil Maggot': 'ちびウジ',
   'Jam Fiend': 'ジャム狂い',
   'The Smudge': 'シミ',
+  'Stray Fly': 'はぐれバエ',
   'Grandma Rolled-Up': '新聞丸めばあちゃん',
   'The Night Cook': '夜の料理人',
   'Uncle Flip-Flop': 'サンダルおじさん',

@@ -21,5 +21,9 @@ export async function initLang() {
     document.body.append(back);
   } finally {
     html.classList.remove('ja-wait');
+    // 隠している間に #play で始まったゲームには focus() が効かないので、見えるようになってから入れ直す
+    // （そうしないと Space や矢印キーがゲームに届かない）
+    const frame = document.querySelector<HTMLIFrameElement>('.stage iframe');
+    if (frame && (document.activeElement === document.body || document.activeElement === null)) frame.focus({ preventScroll: true });
   }
 }
