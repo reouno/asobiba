@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Downbeat</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f0d1a; -webkit-user-select: none; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  #wrap { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+  canvas { display: block; outline: none; touch-action: none; }
+  #mute { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: rgba(255,255,255,.14); color: #fff; font-size: 18px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" tabindex="0" aria-label="Downbeat game"></canvas>
+  <button id="mute" aria-label="Sound on/off (M)">🔊</button>
+</div>
+<script src="../_sdk/portal-sdk.js"></script>
+<script src="../_shared/fx.js"></script>
+<script>
+/*
+ * Downbeat：リングが円に重なる瞬間にタップする、1ボタンのリズムゲーム。終わりはなく、3回外すと終わり。
+ * タップした音がそのままメロディーになり、コンボが続くほどハイハット、ベース、スネア、和音が重なって曲が育つ。
+ * 外すと重なった音が一気に消える（もう一度育てたくなる）。4小節ごとにテンポが上がり、リズムも込み入ってくる。
+ * 音は WebAudio で合成（音声ファイルなし）。時刻はすべて AudioContext の時計で測る（画面の時計だと音とずれる）。
+ * 縦 360x640 の論理座標。
+ */
+(function () {
+  var cv = document.getElementById('c'), g = cv.getContext('2d');
+  var W = 360, H = 640, CX = 180, CY = 340, R = 64, KEY = 'downbeat:best';
+  var FONT = "700 {s}px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  var ACCENT = '#f472b6', GOLD = '#fde047';
+  var PERFECT = 0.055, WINDOW = 0.13; // 判定の幅（秒）
+
+  var scale = 1, dpr = 1;
+  function resize() {
+    scale = Math.min(innerWidth / W, innerHeight / H);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px';
+    cv.width = Math.round(W * scale * dpr); cv.height = Math.round(H * scale * dpr);
+  }
+  addEventListener('resize', resize); resize();
+  function font(s) { return FONT.replace('{s}', s); }
+
+  // ---- 音 ----
+  var ac = null, master = null, noiseBuf = null;
+  function audio() {
+    if (!ac) {
+      var A = window.AudioContext || window.webkitAudioContext; if (!A) return null;
+      ac = new A(); master = ac.createGain(); master.connect(ac.destination); syncGain();
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.3, ac.sampleRate);
+      var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return ac;
+  }
+  function syncGain() { if (master) master.gain.value = FX.isMuted() ? 0 : 0.8; }
+  function env(t, vol, dur, attack) {
+    var e = ac.createGain();
+    e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(vol, t + (attack || 0.004));
+    e.gain.exponentialRampToValueAtTime(0.0001, t + dur); e.connect(master); return e;
+  }
+  function osc(type, f, t, dur, out) { var o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.connect(out); o.start(t); o.stop(t + dur + 0.05); return o; }
+  function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function kick(t, vol) { var e = env(t, vol || 0.9, 0.18); var o = osc('sine', 150, t, 0.18, e); o.frequency.exponentialRampToValueAtTime(42, t + 0.13); }
+  function noise(t, vol, dur, type, f) {
+    var s = ac.createBufferSource(), fl = ac.createBiquadFilter(), e = env(t, vol, dur);
+    s.buffer = noiseBuf; fl.type = type; fl.frequency.value = f; s.connect(fl); fl.connect(e); s.start(t); s.stop(t + dur + 0.02);
+  }
+  function hat(t, open) { noise(t, open ? 0.07 : 0.1, open ? 0.12 : 0.035, 'highpass', 7500); }
+  function snare(t) { noise(t, 0.28, 0.14, 'bandpass', 1900); var e = env(t, 0.12, 0.08); osc('triangle', 190, t, 0.08, e); }
+  function bass(t, m, dur) {
+    var fl = ac.createBiquadFilter(), e = env(t, 0.22, dur, 0.01); fl.type = 'lowpass'; fl.frequency.value = 520; fl.connect(e);
+    osc('sawtooth', hz(m), t, dur, fl);
+  }
+  function pad(t, chord, dur) {
+    var fl = ac.createBiquadFilter(), e = env(t, 0.05, dur, 0.08); fl.type = 'lowpass'; fl.frequency.value = 1300; fl.connect(e);
+    chord.forEach(function (m) { osc('sawtooth', hz(m) * 0.998, t, dur, fl); osc('sawtooth', hz(m) * 1.003, t, dur, fl); });
+  }
+  function pluck(t, m, vol) { var e = env(t, vol || 0.3, 0.32); osc('triangle', hz(m), t, 0.32, e); var e2 = env(t, 0.08, 0.15); osc('square', hz(m + 12), t, 0.15, e2); }
+
+  // 和音の進行（1小節ずつ）：Am → F → C → G
+  var ROOTS = [45, 41, 48, 43], CHORDS = [[57, 60, 64], [57, 60, 65], [55, 60, 64], [55, 59, 62]];
+  var PENTA = [57, 60, 62, 64, 67, 69, 72, 74, 76];
+  // 16分音符の位置（0〜15）。レベルが上がるほど裏拍と連打が増える
+  var PATTERNS = [
+    [[0, 4, 8, 12], [0, 4, 8], [0, 8, 12], [4, 8, 12], [0, 4, 12]],
+    [[0, 4, 6, 8, 12], [0, 2, 4, 8, 12], [0, 4, 8, 10, 12], [0, 4, 8, 12, 14], [0, 6, 8, 12]],
+    [[0, 3, 6, 8, 12], [0, 4, 7, 10, 12], [2, 6, 8, 12], [0, 3, 8, 11], [0, 6, 10, 12], [4, 6, 10, 12, 14]],
+    [[0, 1, 4, 8, 9, 12], [0, 4, 5, 6, 8, 12], [0, 2, 3, 4, 8, 12, 14], [0, 3, 4, 7, 8, 12], [0, 4, 8, 9, 10, 12]]
+  ];
+  // コンボがここまで続くと、その楽器が加わる
+  var LAYERS = [{ at: 8, name: 'hat' }, { at: 16, name: 'bass' }, { at: 24, name: 'snare' }, { at: 32, name: 'pad' }];
+  function layer() { var n = 0; LAYERS.forEach(function (l) { if (combo >= l.at) n++; }); return n; }
+
+  // ---- 進行 ----
+  var state = 'title', best = 0, score = 0, combo = 0, maxCombo = 0, hearts = 3, bpm = 90;
+  var notes = [], ticks = [], beats = [], genT = 0, barN = 0, mel = 4, judge = null, bursts = [], newBest = false, overAt = 0, shownLayer = 0, layerFlash = 0;
+  try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+  function lat() { return Math.max(0, Math.min(0.25, ac.outputLatency || ac.baseLatency || 0)); }
+  function now() { return ac ? ac.currentTime - lat() : 0; }
+
+  function genBar() {
+    var b = 60 / bpm, s = b / 4, t0 = genT;
+    if (barN === 0) {
+      // 最初の1小節はカウント（4拍）だけ
+      for (var c = 0; c < 4; c++) ticks.push({ t: t0 + c * b, slot: c * 4, bar: 0, count: 4 - c });
+    } else {
+      var phrase = Math.floor((barN - 1) / 4), lvl = Math.min(3, Math.ceil(phrase / 2));
+      var use = barN === 1 ? 0 : Math.random() < 0.6 ? lvl : Math.floor(Math.random() * (lvl + 1));
+      var pool = PATTERNS[use], pat = barN === 1 ? pool[0] : pool[Math.floor(Math.random() * pool.length)];
+      var chord = (barN - 1) % 4;
+      pat.forEach(function (k) {
+        // メロディーは音階の上を少しずつ動く。拍の頭は和音の音に寄せる
+        mel = Math.max(1, Math.min(PENTA.length - 2, mel + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)]));
+        var m = PENTA[mel];
+        if (k % 4 === 0 && CHORDS[chord].indexOf(m % 12 + 48) < 0 && CHORDS[chord].indexOf(m) < 0) m = CHORDS[chord][mel % 3] + (m >= 69 ? 12 : 0);
+        notes.push({ t: t0 + k * s, m: m, done: false });
+      });
+      for (var k = 0; k < 16; k++) ticks.push({ t: t0 + k * s, slot: k, bar: barN, chord: chord, b: b });
+    }
+    genT = t0 + 4 * b; barN++;
+    // 4小節ごとにテンポを上げる
+    if (barN > 1 && (barN - 1) % 4 === 0) bpm = Math.min(180, bpm + 6);
+  }
+  // 音の予約。少し先まで、今のコンボに応じた楽器で鳴らす
+  function sched() {
+    if (!ac || (state !== 'count' && state !== 'play')) return;
+    while (genT < ac.currentTime + 3) genBar();
+    var horizon = ac.currentTime + 0.12;
+    while (ticks.length && ticks[0].t < horizon) {
+      var k = ticks.shift(), L = layer();
+      if (k.t < ac.currentTime - 0.05) continue;
+      if (k.slot % 4 === 0) { kick(k.t, k.count ? 0.7 : 0.9); beats.push(k.t); }
+      if (k.count) { var e = env(k.t, 0.12, 0.08); osc('square', k.count === 1 ? 880 : 660, k.t, 0.08, e); continue; }
+      if (L >= 1 && k.slot % 2 === 0) hat(k.t, k.slot % 4 === 2);
+      if (L >= 2 && (k.slot === 0 || k.slot === 6 || k.slot === 10)) bass(k.t, ROOTS[k.chord], k.b * (k.slot === 0 ? 1.4 : 0.9));
+      if (L >= 3 && (k.slot === 4 || k.slot === 12)) snare(k.t);
+      if (L >= 4 && k.slot === 0) pad(k.t, CHORDS[k.chord], k.b * 4);
+    }
+    if (beats.length > 8) beats.splice(0, beats.length - 8);
+  }
+  setInterval(sched, 25);
+
+  function reset() {
+    score = 0; combo = 0; maxCombo = 0; hearts = 3; bpm = 90; notes = []; ticks = []; beats = []; barN = 0; mel = 4;
+    judge = null; bursts = []; newBest = false; shownLayer = 0; layerFlash = 0;
+  }
+  function start() {
+    reset(); genT = ac.currentTime + 0.25; state = 'count';
+    Portal.started(); sched();
+  }
+  // 音が鳴らせる状態（ブラウザは最初のタップまで音を止める）になってから始める
+  function begin() {
+    if (state === 'count' || state === 'play') return;
+    if (!audio()) return;
+    if (ac.state === 'running') return start();
+    ac.resume().then(function () { if (state === 'title' || state === 'over') start(); });
+  }
+
+  // ---- タップ ----
+  function mult() { return 1 + Math.min(7, Math.floor(combo / 10)); }
+  function hit() {
+    if (state !== 'play') return;
+    var t = now(), pick = null, dBest = 9;
+    notes.forEach(function (n) { if (!n.done) { var d = Math.abs(n.t - t); if (d <= WINDOW && d < dBest) { dBest = d; pick = n; } } });
+    if (!pick) {
+      // 何もないところで叩いたらコンボは切れる（連打でごまかせないように）。ライフは減らない
+      if (combo > 0) { combo = 0; judge = { text: 'OFF BEAT', color: '#94a3b8', life: 0.5 }; }
+      return;
+    }
+    pick.done = true; combo++; maxCombo = Math.max(maxCombo, combo);
+    var perfect = dBest <= PERFECT;
+    score += (perfect ? 100 : 40) * mult();
+    pluck(ac.currentTime, pick.m, perfect ? 0.3 : 0.22);
+    judge = { text: perfect ? 'PERFECT' : 'GOOD', color: perfect ? GOLD : '#fff', life: 0.45 };
+    bursts.push({ life: 0.35, perfect: perfect });
+    if (combo % 40 === 0 && hearts < 3) hearts++;
+  }
+  function miss() {
+    combo = 0; hearts--; judge = { text: 'MISS', color: '#f87171', life: 0.6 }; FX.miss();
+    if (hearts <= 0) over();
+  }
+  function over() {
+    state = 'over'; overAt = performance.now(); ticks = [];
+    if (score > best) { best = score; newBest = true; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
+    Portal.reportScore(score, 'Max combo ' + maxCombo + ' · ' + bpm + ' BPM');
+  }
+
+  var muteBtn = document.getElementById('mute');
+  function syncMute() { muteBtn.textContent = FX.isMuted() ? '🔇' : '🔊'; syncGain(); }
+  muteBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  muteBtn.addEventListener('click', function (e) { e.stopPropagation(); FX.toggleMute(); syncMute(); cv.focus(); });
+  syncMute();
+  function press() {
+    if (ac && ac.state === 'suspended') ac.resume();
+    if (state === 'title' || (state === 'over' && !Portal.embedded && performance.now() - overAt > 600)) return begin();
+    hit();
+  }
+  cv.addEventListener('pointerdown', function (e) { cv.focus(); press(); e.preventDefault(); });
+  // iOS は指を離したときでないと音を出させないことがあるので、離したときにも再開を頼む
+  cv.addEventListener('pointerup', function () { if (ac && ac.state === 'suspended') ac.resume(); });
+  addEventListener('keydown', function (e) {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.key === 'Tab' || e.key === 'Shift') return;
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === 'm') { FX.toggleMute(); syncMute(); return; }
+    if (k === ' ' || k === 'Enter' || k.indexOf('Arrow') === 0) e.preventDefault();
+    if ((state === 'title' || state === 'over') && k !== ' ' && k !== 'Enter') return;
+    if (state === 'over' && Portal.embedded) return;
+    press();
+  });
+  Portal.onRestart(begin);
+  // 裏に回ったら止め、戻ったら続きから（AudioContext の時計ごと止まるので、ずれない）
+  document.addEventListener('visibilitychange', function () {
+    if (!ac || (state !== 'count' && state !== 'play')) return;
+    if (document.hidden) ac.suspend(); else ac.resume();
+  });
+
+  // ---- 描画 ----
+  function text(s, x, y, size, color, align) { g.font = font(size); g.fillStyle = color; g.textAlign = align || 'center'; g.fillText(s, x, y); }
+  function ring(r, w, color, alpha) { g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.arc(CX, CY, Math.max(1, r), 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
+  function draw() {
+    g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    var t = now(), L = state === 'play' || state === 'count' ? layer() : 0, b = 60 / bpm;
+    // 楽器が増えるほど背景が明るくなる
+    var bgL = 7 + L * 3 + layerFlash * 10;
+    g.fillStyle = 'hsl(258, 35%, ' + bgL + '%)'; g.fillRect(0, 0, W, H);
+    // 拍ごとに円が脈打つ
+    var lastBeat = -9; beats.forEach(function (x) { if (x <= t) lastBeat = x; });
+    var pulse = Math.max(0, 1 - (t - lastBeat) / (b * 0.5));
+    if (state === 'play' || state === 'count') {
+      for (var i = 1; i <= L; i++) ring(R + 18 + i * 14 + pulse * 6, 2, ACCENT, 0.12 + 0.05 * i);
+    }
+    ring(R + pulse * 5, 5 + pulse * 3, '#fff', 0.9);
+    // 近づいてくるリング
+    var A = Math.max(0.6, Math.min(1.4, b * 2)), nextShown = false;
+    notes.forEach(function (n) {
+      if (n.done) return;
+      var dt = n.t - t; if (dt > A || dt < -WINDOW) return;
+      var r = R + Math.max(0, dt) / A * 170;
+      ring(r, nextShown ? 3 : 5, nextShown ? '#cbd5e1' : ACCENT, Math.min(1, (A - dt) / (A * 0.3)));
+      nextShown = true;
+    });
+    bursts.forEach(function (q) { ring(R + (0.35 - q.life) * 160, 4, q.perfect ? GOLD : '#fff', q.life * 2.5); });
+
+    // カウント
+    if (state === 'count') {
+      // カウントの4拍は beats に入っている（予約した拍の時刻）
+      var c = null, since = beats.length ? t - beats[0] : -1;
+      if (since >= 0) c = 4 - Math.floor(since / b);
+      if (c >= 1 && c <= 4) text(String(c), CX, CY + 20, 56, '#fff');
+    }
+    if (state === 'play') {
+      if (combo > 1) { text(String(combo), CX, CY + 12, 40, '#fff'); text('COMBO', CX, CY + 36, 14, '#cbd5e1'); }
+      if (judge) { g.globalAlpha = Math.min(1, judge.life * 4); text(judge.text, CX, CY + R + 64, 26, judge.color); g.globalAlpha = 1; }
+    }
+    hud();
+
+    if (state === 'title') {
+      g.fillStyle = 'rgba(15,13,26,.82)'; g.fillRect(0, 0, W, H);
+      text('DOWNBEAT', CX, 170, 52, ACCENT);
+      text('Tap when a ring lands on the circle.', CX, 232, 16, '#fff');
+      text('Your taps play the melody.', CX, 260, 16, '#fff');
+      text('Keep the combo and the song grows.', CX, 288, 16, '#fff');
+      text('Space or any key on PC.', CX, 316, 16, '#cbd5e1');
+      if (FX.isMuted()) text('Sound is off. Press M to turn it on.', CX, 360, 16, GOLD);
+      var sc = 1 + Math.sin(performance.now() / 220) * 0.04;
+      g.save(); g.translate(CX, 440); g.scale(sc, sc); text('TAP / SPACE TO START', 0, 0, 22, ACCENT); g.restore();
+    }
+    if (state === 'over' && !Portal.embedded && performance.now() - overAt > 600) {
+      g.fillStyle = 'rgba(15,13,26,.85)'; g.fillRect(0, 0, W, H);
+      text(newBest ? 'NEW RECORD' : 'SONG OVER', CX, 220, 36, newBest ? GOLD : '#fff');
+      text(String(score), CX, 296, 60, '#fff');
+      text('Max combo ' + maxCombo + ' · ' + bpm + ' BPM', CX, 336, 16, '#cbd5e1');
+      text('TAP / SPACE TO PLAY AGAIN', CX, 420, 20, ACCENT);
+    }
+  }
+  function hud() {
+    text('SCORE', 14, 26, 14, '#a5a0c0', 'left'); text(String(score), 14, 52, 24, '#fff', 'left');
+    text('BEST', W - 14, 26, 14, '#a5a0c0', 'right'); text(String(best), W - 14, 52, 24, '#fff', 'right');
+    for (var i = 0; i < 3; i++) {
+      g.fillStyle = i < hearts ? ACCENT : 'rgba(255,255,255,.18)';
+      g.beginPath(); g.arc(CX - 22 + i * 22, 40, 7, 0, Math.PI * 2); g.fill();
+    }
+    if (state === 'play' || state === 'count') {
+      if (mult() > 1) text('x' + mult(), 14, 76, 16, GOLD, 'left');
+      text(bpm + ' BPM', CX, H - 24, 14, '#a5a0c0');
+    }
+  }
+
+  var last = 0;
+  function loop(ms) {
+    var dt = Math.min(0.05, (ms - (last || ms)) / 1000); last = ms;
+    if (state === 'count' && notes.length && now() >= notes[0].t - (60 / bpm) * 0.5) state = 'play';
+    if (state === 'count' || state === 'play') {
+      var t = now();
+      for (var i = 0; i < notes.length && state === 'play'; i++) {
+        var n = notes[i];
+        if (!n.done && t > n.t + WINDOW) { n.done = true; miss(); }
+      }
+      while (notes.length && notes[0].done && notes[0].t < t - 1) notes.shift();
+      var L = layer();
+      if (L > shownLayer) layerFlash = 1;
+      shownLayer = L;
+    }
+    if (ac && ac.state !== 'running' && (state === 'count' || state === 'play')) dt = 0; // 止まっている間は演出も止める
+    if (judge) { judge.life -= dt; if (judge.life <= 0) judge = null; }
+    for (var j = bursts.length - 1; j >= 0; j--) { bursts[j].life -= dt; if (bursts[j].life <= 0) bursts.splice(j, 1); }
+    layerFlash = Math.max(0, layerFlash - dt * 2);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop); Portal.ready();
+  // ポータルでは Play を押した時点で始める（音がまだ止められていれば、最初のタップで始まる）
+  if (Portal.embedded) begin();
+})();
+</script>
+</body>
+</html>

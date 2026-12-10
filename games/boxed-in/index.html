@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Boxed In</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; -webkit-user-select: none; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  #wrap { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+  canvas { display: block; outline: none; touch-action: none; }
+  #mute { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: rgba(255,255,255,.14); color: #fff; font-size: 18px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" tabindex="0" aria-label="Boxed In game"></canvas>
+  <button id="mute" aria-label="Sound on/off (M)">🔊</button>
+</div>
+<script src="../_sdk/portal-sdk.js"></script>
+<script src="../_shared/fx.js"></script>
+<script>
+/*
+ * Boxed In：線を引きながら走り、ほかの3台（CPU）を自分の線にぶつけさせる。
+ * 最後の1台になればラウンド突破。突破するたびに速く、CPU は賢くなる。自分がぶつかったら終わり。
+ * 得点は、ほかの線のすぐ横を走る（かすめる）、相手を自分の線で仕留める、ラウンド突破の3つ。
+ * 縦 360x640 の論理座標。上の 72px が表示欄、その下を 8px のマス目にする。
+ */
+(function () {
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var W = 360, H = 640, TOP = 72, C = 8, COLS = W / C, ROWS = (H - TOP) / C, KEY = 'boxed-in:best';
+  var BG = '#0b1020', GRID = 'rgba(255,255,255,.05)', FONT = "700 {s}px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  var COLORS = ['#facc15', '#38bdf8', '#f472b6', '#4ade80'];
+  var NAMES = ['Rook', 'Vex', 'Juno', 'Brick', 'Nova', 'Dash', 'Moss', 'Pike', 'Ivy', 'Bolt'];
+  var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0]; // 0 上 1 右 2 下 3 左
+
+  var scale = 1, dpr = 1;
+  function resize() {
+    scale = Math.min(innerWidth / W, innerHeight / H);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px';
+    cv.width = Math.round(W * scale * dpr); cv.height = Math.round(H * scale * dpr);
+  }
+  addEventListener('resize', resize); resize();
+  function font(s) { return FONT.replace('{s}', s); }
+
+  var grid = new Int8Array(COLS * ROWS); // 0 空き / 1〜4 その車の線
+  var seen = new Int32Array(COLS * ROWS), stamp = 0, queue = new Int32Array(COLS * ROWS);
+  var state = 'title', best = 0, last = 0, riders = [], round = 1, score = 0, acc = 0, roundT = 0, timer = 0;
+  var turns = [], pops = [], sparks = [], grindRun = 0, newBest = false, prevBest = 0, overAt = 0, cpuNames = [];
+  try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+
+  function idx(x, y) { return y * COLS + x; }
+  function free(x, y) { return x >= 0 && y >= 0 && x < COLS && y < ROWS && grid[idx(x, y)] === 0; }
+
+  function pickNames() {
+    var pool = NAMES.slice(); cpuNames = [];
+    for (var i = 0; i < 3; i++) cpuNames.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+  function setupRound() {
+    grid.fill(0); turns = []; pops = []; sparks = []; grindRun = 0; roundT = 0; acc = 0;
+    // 自分は下から上へ。CPU は上・左・右から。左右の2台は同じ列でぶつからないよう高さをずらす
+    var starts = [[22, ROWS - 10, 0], [22, 9, 2], [5, 27, 1], [39, 43, 3]];
+    riders = starts.map(function (s, i) {
+      var r = { id: i + 1, x: s[0], y: s[1], dir: s[2], alive: true, cpu: i > 0, name: i ? cpuNames[i - 1] : 'You', color: COLORS[i], diedAt: 0 };
+      grid[idx(r.x, r.y)] = r.id;
+      return r;
+    });
+  }
+  function reset() { round = 1; score = 0; newBest = false; pickNames(); setupRound(); }
+  function begin() {
+    if (state === 'count' || state === 'play' || state === 'clear') return;
+    FX.unlock(); reset(); state = 'count'; timer = 0; FX.count(false);
+    Portal.started();
+  }
+  // ラウンドが進むほど速く、CPU は先を読み、こちらの行く手をふさぎに来る
+  function tickRate() { return Math.min(22, 10 + round * 1.3) * (roundT > 25 ? Math.min(1.6, 1 + (roundT - 25) * 0.03) : 1); }
+  function skill() { return Math.min(1, (round - 1) / 6); }
+
+  // ---- 操作：スワイプで向き（上下左右）、短いタップは画面の左半分で左折、右半分で右折。PC は矢印キーか WASD ----
+  function turnTo(d) {
+    var me = riders[0]; if (!me || !me.alive || (state !== 'play' && state !== 'count')) return;
+    var cur = turns.length ? turns[turns.length - 1] : me.dir;
+    if (d === cur || d === (cur + 2) % 4 || turns.length >= 2) return;
+    turns.push(d);
+  }
+  function turnRel(side) {
+    var me = riders[0]; if (!me) return;
+    var cur = turns.length ? turns[turns.length - 1] : me.dir;
+    turnTo((cur + (side < 0 ? 3 : 1)) % 4);
+  }
+  var touch = null;
+  function local(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
+  cv.addEventListener('pointerdown', function (e) {
+    FX.unlock(); cv.focus();
+    if (state === 'title' || (state === 'over' && !Portal.embedded && performance.now() - overAt > 500)) { begin(); return; }
+    touch = { p: local(e), used: false }; try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!touch) return;
+    var q = local(e), dx = q.x - touch.p.x, dy = q.y - touch.p.y;
+    if (Math.abs(dx) < 18 && Math.abs(dy) < 18) return;
+    turnTo(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+    touch.p = q; touch.used = true; // 指を離さずに続けてスワイプしても曲がれる
+  });
+  cv.addEventListener('pointerup', function (e) {
+    if (touch && !touch.used) turnRel(local(e).x < W / 2 ? -1 : 1);
+    touch = null;
+  });
+  cv.addEventListener('pointercancel', function () { touch = null; });
+  addEventListener('keydown', function (e) {
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    var map = { ArrowUp: 0, w: 0, ArrowRight: 1, d: 1, ArrowDown: 2, s: 2, ArrowLeft: 3, a: 3 };
+    if (k in map) { e.preventDefault(); turnTo(map[k]); return; }
+    if (k === 'm') { FX.toggleMute(); syncMute(); return; }
+    if ((k === ' ' || k === 'Enter') && (state === 'title' || (state === 'over' && !Portal.embedded))) { e.preventDefault(); begin(); }
+  });
+  Portal.onRestart(begin);
+  var muteBtn = document.getElementById('mute');
+  function syncMute() { muteBtn.textContent = FX.isMuted() ? '🔇' : '🔊'; }
+  muteBtn.addEventListener('click', function (e) { e.stopPropagation(); FX.toggleMute(); syncMute(); cv.focus(); });
+  syncMute();
+
+  // ---- CPU ----
+  // 行ける3方向それぞれについて、その先に広がる空きマスを数え（多いほど安全）、
+  // 賢くなるほど、こちらの頭の少し先へ回り込もうとする
+  function space(x, y, cap) {
+    stamp++; var head = 0, tail = 0, n = 0;
+    queue[tail++] = idx(x, y); seen[idx(x, y)] = stamp;
+    while (head < tail && n < cap) {
+      var c = queue[head++]; n++;
+      var cx = c % COLS, cy = (c - cx) / COLS;
+      for (var d = 0; d < 4; d++) {
+        var nx = cx + DX[d], ny = cy + DY[d];
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        var j = idx(nx, ny);
+        if (grid[j] || seen[j] === stamp) continue;
+        seen[j] = stamp; queue[tail++] = j;
+      }
+    }
+    return n;
+  }
+  function cpuThink(r) {
+    var sk = skill(), me = riders[0], opts = [r.dir, (r.dir + 3) % 4, (r.dir + 1) % 4], bestD = r.dir, bestS = -1e9;
+    var cap = 40 + Math.round(sk * 160);
+    // うっかり：始めのうちはたまに考えずに曲がる（人っぽさ。強くなるほど減る）
+    var careless = Math.random() < 0.05 * (1 - sk);
+    for (var i = 0; i < 3; i++) {
+      var d = opts[i], nx = r.x + DX[d], ny = r.y + DY[d];
+      if (!free(nx, ny)) continue;
+      var s = careless ? Math.random() * 10 : space(nx, ny, cap);
+      // ほかの車の頭のすぐ隣は、次の一手でぶつかるかもしれないので避ける
+      riders.forEach(function (o) { if (o !== r && o.alive && Math.abs(o.x + DX[o.dir] - nx) + Math.abs(o.y + DY[o.dir] - ny) === 0) s -= 30; });
+      if (me.alive && sk > 0.15 && s >= cap * 0.8) {
+        // こちらの進む先（数マス前）に近づくほど加点。回り込んでふさぐ
+        var ax = me.x + DX[me.dir] * 6, ay = me.y + DY[me.dir] * 6;
+        var dist = Math.abs(ax - nx) + Math.abs(ay - ny);
+        s += Math.max(0, 30 - dist) * sk * 1.2;
+      }
+      if (i === 0) s += 2; // むやみに曲がらない
+      s += Math.random() * 3;
+      if (s > bestS) { bestS = s; bestD = d; }
+    }
+    r.dir = bestD;
+  }
+
+  // ---- 1マス進める ----
+  function step() {
+    var me = riders[0];
+    if (turns.length) me.dir = turns.shift();
+    riders.forEach(function (r) { if (r.alive && r.cpu) cpuThink(r); });
+    var next = riders.map(function (r) { return r.alive ? { x: r.x + DX[r.dir], y: r.y + DY[r.dir] } : null; });
+    // ぶつかり判定は全員を動かす前にまとめて行う（同じマスに同時に入ったら両方アウト）
+    riders.forEach(function (r, i) {
+      if (!r.alive) return;
+      var n = next[i], hit = 0;
+      if (n.x < 0 || n.y < 0 || n.x >= COLS || n.y >= ROWS) hit = -1;
+      else if (grid[idx(n.x, n.y)]) hit = grid[idx(n.x, n.y)];
+      else for (var j = 0; j < riders.length; j++) if (j !== i && next[j] && next[j].x === n.x && next[j].y === n.y) hit = -2;
+      if (hit) crash(r, hit);
+    });
+    riders.forEach(function (r, i) {
+      if (!r.alive) return;
+      r.x = next[i].x; r.y = next[i].y; grid[idx(r.x, r.y)] = r.id;
+    });
+    if (me.alive) grind(me);
+    var alive = riders.filter(function (r) { return r.alive; });
+    if (!me.alive) return over();
+    if (alive.length === 1) clearRound();
+  }
+  // かすめ：自分の左右どちらかのすぐ隣に、ほかの車の線がある間は得点が入り続ける（壁や自分の線では入らない）
+  function grind(me) {
+    var l = (me.dir + 3) % 4, r = (me.dir + 1) % 4, near = false;
+    [l, r].forEach(function (d) {
+      var x = me.x + DX[d], y = me.y + DY[d];
+      if (x >= 0 && y >= 0 && x < COLS && y < ROWS) { var v = grid[idx(x, y)]; if (v && v !== 1) near = true; }
+    });
+    if (near) {
+      grindRun++; score += 2 + Math.min(8, Math.floor(grindRun / 4));
+      if (grindRun % 2) FX.blip(grindRun);
+      sparks.push({ x: (me.x + 0.5) * C, y: TOP + (me.y + 0.5) * C, life: 0.35 });
+    } else {
+      if (grindRun >= 8) pop((me.x + 0.5) * C, TOP + me.y * C - 14, 'CLOSE CALL', '#fff');
+      grindRun = 0;
+    }
+  }
+  function crash(r, by) {
+    r.alive = false; r.diedAt = roundT;
+    if (r.cpu) {
+      FX.bump();
+      if (by === 1) { score += 50; pop((r.x + 0.5) * C, TOP + r.y * C - 12, 'BOXED IN! +50', '#facc15'); FX.coin(); }
+    }
+    for (var k = 0; k < 10; k++) sparks.push({ x: (r.x + 0.5) * C + (Math.random() - 0.5) * 24, y: TOP + (r.y + 0.5) * C + (Math.random() - 0.5) * 24, life: 0.5, c: r.color });
+  }
+  function clearRound() {
+    var bonus = 100 * round;
+    score += bonus; state = 'clear'; timer = 0; FX.win();
+    pop(W / 2, TOP + 210, '+' + bonus, '#fff', 30);
+  }
+  function nextRound() { round++; setupRound(); state = 'count'; timer = 0; FX.levelUp(); }
+  function over() {
+    state = 'over'; overAt = performance.now(); FX.ko();
+    var sc = score; prevBest = best;
+    if (sc > best) { best = sc; newBest = true; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
+    Portal.reportScore(sc, 'Reached round ' + round);
+  }
+  function pop(x, y, text, color, size) { pops.push({ x: Math.max(70, Math.min(W - 70, x)), y: Math.max(TOP + 20, y), text: text, color: color, size: size || 16, life: 0.9 }); }
+
+  // ---- 描画 ----
+  function text(s, x, y, size, color, align) { ctx.font = font(size); ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.fillText(s, x, y); }
+  function draw(now) {
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = GRID;
+    for (var gx = 0; gx <= COLS; gx += 5) ctx.fillRect(gx * C, TOP, 1, H - TOP);
+    for (var gy = 0; gy <= ROWS; gy += 5) ctx.fillRect(0, TOP + gy * C, W, 1);
+    // 線
+    for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) {
+      var v = grid[idx(x, y)]; if (!v) continue;
+      var r = riders[v - 1];
+      ctx.globalAlpha = r.alive ? 0.85 : 0.35; ctx.fillStyle = r.color; ctx.fillRect(x * C + 1, TOP + y * C + 1, C - 2, C - 2);
+    }
+    ctx.globalAlpha = 1;
+    // 頭
+    riders.forEach(function (r) {
+      if (!r.alive) return;
+      var hx = r.x * C, hy = TOP + r.y * C, big = r.cpu ? 0 : 2;
+      ctx.fillStyle = '#fff'; ctx.fillRect(hx - 1 - big, hy - 1 - big, C + 2 + big * 2, C + 2 + big * 2);
+      ctx.fillStyle = r.color; ctx.fillRect(hx + 1 - big, hy + 1 - big, C - 2 + big * 2, C - 2 + big * 2);
+    });
+    sparks.forEach(function (s) { ctx.globalAlpha = Math.max(0, s.life * 2); ctx.fillStyle = s.c || '#fff'; ctx.fillRect(s.x - 2, s.y - 2, 4, 4); });
+    ctx.globalAlpha = 1;
+    // 始まる前は名前を頭の横に出す（CPU には必ず CPU と書く）
+    if (state === 'count') riders.forEach(function (r) {
+      var lx = Math.max(50, Math.min(W - 50, r.x * C + 4)), ly = TOP + r.y * C + (r.dir === 2 ? -14 : 26);
+      label(r, lx, ly, 'center');
+    });
+    pops.forEach(function (p) { ctx.globalAlpha = Math.min(1, p.life * 3); text(p.text, p.x, p.y, p.size, p.color); });
+    ctx.globalAlpha = 1;
+    hud();
+
+    if (state === 'count') {
+      text(String(Math.max(1, 3 - Math.floor(timer / 0.5))), W / 2, TOP + 250, 56, '#fff');
+      if (round > 1 && timer < 1.2) text('ROUND ' + round, W / 2, TOP + 190, 26, '#facc15');
+    }
+    if (state === 'clear') { text('ROUND CLEAR', W / 2, TOP + 170, 30, '#facc15'); }
+    if (state === 'title') {
+      ctx.fillStyle = 'rgba(11,16,32,.8)'; ctx.fillRect(0, TOP, W, H - TOP);
+      text('BOXED IN', W / 2, 200, 54, '#facc15');
+      text("Swipe or tap to turn. Don't hit any line.", W / 2, 262, 16, '#fff');
+      text('Ride close to other lines for points.', W / 2, 290, 16, '#fff');
+      text('Make them crash into yours.', W / 2, 318, 16, '#fff');
+      text('Arrow keys / WASD on PC.', W / 2, 346, 16, '#cbd5e1');
+      var sc = 1 + Math.sin(now / 220) * 0.04;
+      ctx.save(); ctx.translate(W / 2, 430); ctx.scale(sc, sc); text('TAP / SPACE TO START', 0, 0, 22, '#facc15'); ctx.restore();
+    }
+    // 単体で開いたときだけ自前の結果を出す（ポータルの中では結果はポータルが出す）
+    if (state === 'over' && !Portal.embedded && performance.now() - overAt > 600) {
+      ctx.fillStyle = 'rgba(11,16,32,.85)'; ctx.fillRect(0, TOP, W, H - TOP);
+      text(newBest ? 'NEW RECORD' : 'CRASHED', W / 2, 220, 36, newBest ? '#facc15' : '#fff');
+      text(String(score), W / 2, 296, 64, '#fff');
+      text('Reached round ' + round, W / 2, 336, 16, '#cbd5e1');
+      text('TAP / SPACE TO PLAY AGAIN', W / 2, 420, 20, '#facc15');
+    }
+  }
+  function label(r, x, y, align) {
+    ctx.font = font(14);
+    var name = r.name, w = ctx.measureText(name).width, tag = r.cpu ? 42 : 0, start = align === 'center' ? x - (w + tag) / 2 : x;
+    ctx.textAlign = 'left'; ctx.fillStyle = r.color; ctx.globalAlpha = r.alive ? 1 : 0.4; ctx.fillText(name, start, y);
+    if (r.cpu) {
+      ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(start + w + 4, y - 14, 38, 19);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText('CPU', start + w + 23, y);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function hud() {
+    ctx.fillStyle = '#121a33'; ctx.fillRect(0, 0, W, TOP - 2);
+    text('SCORE', 12, 18, 14, '#94a3b8', 'left'); text(String(score), 12, 42, 24, '#fff', 'left');
+    text('BEST', W - 12, 18, 14, '#94a3b8', 'right'); text(String(best), W - 12, 42, 24, '#fff', 'right');
+    text('ROUND ' + round, W / 2, 36, 18, '#facc15');
+    // 4台の名前。ぶつかった車は薄くする
+    riders.forEach(function (r, i) { label(r, 8 + i * 88, 64, 'left'); });
+  }
+
+  function loop(now) {
+    var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    if (state === 'count') {
+      var before = Math.floor(timer / 0.5); timer += dt;
+      var after = Math.floor(timer / 0.5);
+      if (after !== before && after <= 3) FX.count(after === 3);
+      if (timer >= 1.5) state = 'play';
+    } else if (state === 'play') {
+      roundT += dt; acc += dt;
+      var stepT = 1 / tickRate();
+      while (acc >= stepT && state === 'play') { acc -= stepT; step(); }
+    } else if (state === 'clear') {
+      timer += dt; if (timer > 1.3) nextRound();
+    }
+    for (var i = pops.length - 1; i >= 0; i--) { pops[i].life -= dt; pops[i].y -= 20 * dt; if (pops[i].life <= 0) pops.splice(i, 1); }
+    for (var j = sparks.length - 1; j >= 0; j--) { sparks[j].life -= dt; if (sparks[j].life <= 0) sparks.splice(j, 1); }
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+  reset();
+  requestAnimationFrame(loop); Portal.ready();
+  // ポータルでは Play を押した時点で始まる
+  if (Portal.embedded) begin();
+})();
+</script>
+</body>
+</html>
