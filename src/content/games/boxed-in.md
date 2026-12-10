@@ -7,7 +7,7 @@ tags: [Action, CPU, Endless]
 devices: [mobile, pc]
 color: "#6d28d9"
 orientation: portrait
-controls: Swipe, or tap the left or right half to turn / Arrow keys or WASD
+controls: Swipe, or tap the left or right half of the screen / Arrow keys or WASD
 score: { label: Best, unit: pts, better: higher, decimals: 0 }
 publishedAt: 2026-12-10
 weight: 8
@@ -15,11 +15,11 @@ weight: 8
 
 ## How to play
 
-Four riders, one arena. Everyone leaves a solid line behind them, and touching any line or the wall ends that rider. You ride the yellow one. The other three are CPU players, and their names are always marked CPU.
+You and three CPU riders share the arena. Everyone leaves a solid line behind them, and touching any line or the wall ends that rider. You ride the yellow one. The other three are CPU players, and their names are always marked CPU.
 
 Be the last one still moving and you clear the round. The next round starts right away, a little faster, with CPUs that plan further ahead and start cutting across your path. Crash once and the run is over.
 
-On a phone, swipe in the direction you want to go, or tap the left or right half of the screen to turn that way. On a PC, use the arrow keys or WASD.
+On a phone, swipe in the direction you want to go, or tap the left or right half of the screen to turn left or right as seen from your rider. On a PC, use the arrow keys or WASD.
 
 ## Scoring
 

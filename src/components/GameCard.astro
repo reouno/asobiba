@@ -24,6 +24,8 @@ const pcOnly = !game.data.devices.includes('mobile');
   .card { display: flex; flex-direction: column; color: var(--fg); text-decoration: none; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #fff; }
   .card:hover .tile-title { text-decoration: underline; text-underline-offset: 4px; }
   .tile { display: flex; align-items: flex-end; aspect-ratio: 16 / 9; padding: 14px 16px; }
+  /* スマホの1列表示では 16:9 だと1枚で画面の半分近くを取り、ほかのゲームが見えない。低くして一覧で見渡せるようにする */
+  @media (max-width: 560px) { .tile { aspect-ratio: 3 / 1; } }
   .tile-title { color: #fff; font-weight: 800; font-size: 1.5rem; line-height: 1.1; letter-spacing: -0.02em; }
   .body { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 14px; }
   .logline { font-size: 1rem; line-height: 1.45; }

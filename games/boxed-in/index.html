@@ -93,7 +93,7 @@
   function local(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
   cv.addEventListener('pointerdown', function (e) {
     FX.unlock(); cv.focus();
-    if (state === 'title' || (state === 'over' && !Portal.embedded && performance.now() - overAt > 500)) { begin(); return; }
+    if (state === 'title' || (state === 'over' && !Portal.embedded && performance.now() - overAt > 650)) { begin(); return; }
     touch = { p: local(e), used: false }; try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   });
   cv.addEventListener('pointermove', function (e) {
@@ -113,7 +113,9 @@
     var map = { ArrowUp: 0, w: 0, ArrowRight: 1, d: 1, ArrowDown: 2, s: 2, ArrowLeft: 3, a: 3 };
     if (k in map) { e.preventDefault(); turnTo(map[k]); return; }
     if (k === 'm') { FX.toggleMute(); syncMute(); return; }
-    if ((k === ' ' || k === 'Enter') && (state === 'title' || (state === 'over' && !Portal.embedded))) { e.preventDefault(); begin(); }
+    if (k !== ' ' && k !== 'Enter') return;
+    e.preventDefault(); // 埋め込まれていても親ページをスクロールさせない
+    if (state === 'title' || (state === 'over' && !Portal.embedded && performance.now() - overAt > 650)) begin();
   });
   Portal.onRestart(begin);
   var muteBtn = document.getElementById('mute');
@@ -286,7 +288,9 @@
   function label(r, x, y, align) {
     ctx.font = font(14);
     var name = r.name, w = ctx.measureText(name).width, tag = r.cpu ? 42 : 0, start = align === 'center' ? x - (w + tag) / 2 : x;
-    ctx.textAlign = 'left'; ctx.fillStyle = r.color; ctx.globalAlpha = r.alive ? 1 : 0.4; ctx.fillText(name, start, y);
+    // ぶつかった車は少し薄くして名前に線を引く（薄くしすぎると読めないので 0.65 まで）
+    ctx.textAlign = 'left'; ctx.fillStyle = r.color; ctx.globalAlpha = r.alive ? 1 : 0.65; ctx.fillText(name, start, y);
+    if (!r.alive) ctx.fillRect(start, y - 5, w, 2);
     if (r.cpu) {
       ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(start + w + 4, y - 14, 38, 19);
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText('CPU', start + w + 23, y);
