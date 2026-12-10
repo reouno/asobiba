@@ -75,6 +75,43 @@ const DICT = {
   'Grab a sugar cube for +50': '角砂糖を取ると+50点',
   'Slip out from under a swatter by a hair for a +20 bonus': 'ハエたたきの下から間一髪で逃げると+20点のボーナス',
   'Every 15 seconds the kitchen gets angrier: more swatters, less warning': '15秒ごとに台所の怒りが増す。ハエたたきは増え、影が出てから落ちるまでが短くなる',
+  // Boxed In
+  'You against three CPU riders. Cut them off before they cut you off.': 'CPU 3台と勝負。先に行く手をふさいだほうが勝つ。',
+  'Draw a line as you ride and cut off three CPU riders. Be the last one moving to clear the round. Each round is faster and the CPUs get smarter.':
+    '走りながら線を引き、CPU 3台の行く手をふさぐ。最後まで走っていればラウンド突破。ラウンドごとに速くなり、CPUも賢くなる。',
+  'Swipe, or tap the left or right half to turn / Arrow keys or WASD': 'スワイプか、画面の左右半分をタップして曲がる／矢印キーかWASD',
+  'Four riders, one arena. Everyone leaves a solid line behind them, and touching any line or the wall ends that rider. You ride the yellow one. The other three are CPU players, and their names are always marked CPU.':
+    '4台が1つの場所を走る。走ったあとには線が残り、どの線でも壁でも、触れたらその車は終わり。あなたは黄色。ほかの3台はCPUで、名前の横に必ずCPUと出る。',
+  'Be the last one still moving and you clear the round. The next round starts right away, a little faster, with CPUs that plan further ahead and start cutting across your path. Crash once and the run is over.':
+    '最後まで走っていればラウンド突破。次のラウンドはすぐに始まり、少し速くなる。CPUは先を読み、あなたの行く手を横切ってくるようになる。1回ぶつかったら終わり。',
+  'On a phone, swipe in the direction you want to go, or tap the left or right half of the screen to turn that way. On a PC, use the arrow keys or WASD.':
+    'スマホは行きたい方向へスワイプするか、画面の左半分か右半分をタップしてその向きに曲がる。PCは矢印キーかWASD。',
+  'Ride right next to another rider’s line and points keep coming. The longer you hold it, the faster they come':
+    'ほかの車の線のすぐ横を走っている間は点が入り続ける。長く続けるほど速く増える',
+  'A CPU that crashes into your line: +50': 'CPUがあなたの線にぶつかると+50点',
+  'Clearing round N: +100 × N': 'ラウンドNを突破すると100×N点',
+  'Walls and your own line give nothing': '壁と自分の線の横では点は入らない',
+  'Don’t fight for the middle early. Let the CPUs crowd each other': '序盤から真ん中を取り合わない。CPU同士でつぶし合わせる',
+  'Riding beside a CPU’s line is worth a lot, but leave yourself a way out': 'CPUの線の横を走ると大きく稼げる。でも逃げ道は残しておく',
+  'To box someone in, get ahead of them and turn across their path': '閉じ込めるには、相手の前に出てから行く手を横切る',
+  'Rounds that drag on speed up, so a safe corner won’t last forever': '長引いたラウンドは速くなる。安全な隅にもいつまでもはいられない',
+  // Downbeat
+  'Tap on the beat. Your taps play the melody, and the song grows with your combo.': '拍に合わせてタップ。タップがメロディーになり、コンボで曲が育つ。',
+  'A one-button rhythm game that never ends. Tap as each ring lands on the circle. Your taps play the melody, and every streak adds a new part to the song.':
+    '終わりのない1ボタンのリズムゲーム。リングが円に重なるたびにタップ。タップがメロディーになり、続けるほど曲に楽器が加わる。',
+  'Tap anywhere / Space or any key': '画面のどこでもタップ／スペースか好きなキー',
+  'Rings close in on the circle in the middle of the screen. Tap the moment each one lands on it. A steady kick drum keeps time, and every note you hit plays part of the melody, so the tune only exists when you keep it going.':
+    '画面の真ん中の円に、リングが外から縮んでくる。重なった瞬間にタップ。バスドラムが拍を刻み、当てた音がメロディーになる。続けている間だけ曲が鳴る。',
+  'Keep your combo alive and the song fills out: hi-hats at 8, bass at 16, snare at 24, and chords at 32. Miss once and it drops back to the bare beat. Three misses and the song stops. Every four bars the tempo goes up and the rhythms get trickier.':
+    'コンボが続くと曲がにぎやかになる。8でハイハット、16でベース、24でスネア、32で和音。1回外すとバスドラムだけに戻る。3回外すと曲が止まる。4小節ごとにテンポが上がり、リズムも込み入ってくる。',
+  'Play with the sound on. On a PC, press Space or any other key.': '音ありで遊ぼう。PCはスペースか好きなキー。',
+  'On the beat: 100 points. A little off: 40': 'ぴったりで100点。少しずれると40点',
+  'Every 10 in a row raises your multiplier, up to x8': '10回続くごとに倍率が上がる（最大8倍）',
+  'Tapping when no ring is there breaks your combo, but doesn’t cost a life': 'リングがないときにタップするとコンボが切れる。ライフは減らない',
+  'Every 40 in a row wins back a life, up to three': '40回続くごとにライフが1つ戻る（最大3つ）',
+  'Listen to the kick drum, not just the rings. The rings land on the beat': 'リングだけでなくバスドラムを聞く。リングは拍に重なる',
+  'Most offbeat notes sit halfway between two kicks': '裏拍の音はたいてい、バスドラムとバスドラムのちょうど真ん中',
+  'Wired headphones help. Bluetooth audio can lag behind the screen': '有線のイヤホンが向いている。Bluetoothは音が画面より遅れることがある',
   'Your best score is saved in your browser. Press M to turn sound on or off.': '自己ベストはブラウザに保存される。Mキーで音のオン・オフ。',
   'Don’t park in one spot. Half the swatters aim at where you are right now': '1か所に止まるな。ハエたたきの半分は今いる場所を狙ってくる',
   'Move early: the shadow grows darker just before the slam': '早めに動け。振り下ろす直前に影が濃くなる',
@@ -205,6 +242,30 @@ const DICT = {
   You: 'あなた',
   Fly: 'ハエ',
   Swatter: 'ハエたたき',
+  // ---- Boxed In（ゲーム） ----
+  'Boxed In game': 'Boxed In のゲーム画面',
+  "Swipe or tap to turn. Don't hit any line.": 'スワイプかタップで曲がる。線にぶつかるな。',
+  'Ride close to other lines for points.': 'ほかの線のすぐ横を走ると得点。',
+  'Make them crash into yours.': '相手を自分の線にぶつけさせろ。',
+  'ROUND CLEAR': 'ラウンド突破',
+  'CLOSE CALL': 'ギリギリ',
+  CRASHED: 'クラッシュ',
+  'TAP / SPACE TO PLAY AGAIN': 'タップかスペースでもう1回',
+
+  // ---- Downbeat（ゲーム） ----
+  'Downbeat game': 'Downbeat のゲーム画面',
+  'Tap when a ring lands on the circle.': 'リングが円に重なった瞬間にタップ。',
+  'Your taps play the melody.': 'タップがそのままメロディーになる。',
+  'Keep the combo and the song grows.': 'コンボが続くほど曲がにぎやかになる。',
+  'Space or any key on PC.': 'PCはスペースか好きなキー。',
+  'Sound is off. Press M to turn it on.': '音が消えている。Mキーで音が出る。',
+  PERFECT: 'ぴったり',
+  GOOD: 'いい',
+  MISS: 'ミス',
+  'OFF BEAT': 'ずれた',
+  COMBO: 'コンボ',
+  'SONG OVER': '曲が止まった',
+
   // CPU の名前（worker/index.js）
   'Larva No. 9': '幼虫9号',
   'Old Bluebottle': '老いぼれアオバエ',
@@ -286,6 +347,9 @@ const PATTERNS = [
   [/^(\d+) HIT COMBO$/, (m) => m[1] + '連打コンボ'],
   [/^Survived ([\d.]+) s · Level (\d+)$/, (m) => m[1] + '秒生存・レベル' + m[2]],
   [/^Level (\d+)$/, (m) => 'レベル' + m[1]],
+  [/^Reached round (\d+)$/, (m) => 'ラウンド' + m[1] + 'まで到達'],
+  [/^BOXED IN! \+(\d+)$/, (m) => '閉じ込めた！ +' + m[1]],
+  [/^Max combo (\d+) · (\d+) BPM$/, (m) => '最大コンボ' + m[1] + '・' + m[2] + ' BPM'],
   [/^NEXT ROUND IN (\d+)$/i, (m) => '次のラウンドまで ' + m[1]],
   [/^ROUND (\d+)$/, (m) => 'ラウンド ' + m[1]],
   [/^NEW BEST +(\d+) PTS$/, (m) => '自己ベスト ' + m[1] + '点'],
