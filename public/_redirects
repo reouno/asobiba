@@ -1,3 +1,5 @@
-# 連載の改名（2026-12-09）
-/games/number-touch/ /games/iron-palm/ 301
+# ゲームの改名（2026-12-09）
 /games/block-dodge/ /games/the-last-fly/ 301
+# 棚上げしたゲーム（2026-12-10）。戻すかもしれないので一時的な転送にする
+/games/number-touch/ / 302
+/games/iron-palm/ / 302

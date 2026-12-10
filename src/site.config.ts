@@ -2,15 +2,10 @@ export const SITE = {
   // サイト名は仮。公開前に確定する
   name: 'Asobiba',
   shortName: 'Asobiba',
-  /** 誌名。サイトは「週刊少年バトル漫画誌」の体裁（CONCEPT.md） */
-  masthead: 'WEEKLY ASOBIBA',
-  description:
-    'A weekly battle-manga magazine you play. Every game is a series: free, no download, no sign-up. Lose, rise again, and beat the rivals.',
+  description: 'Quick games you can play right in your browser. Free, no download, no sign-up.',
   lang: 'en',
   locale: 'en_US',
-  themeColor: '#0d0d0d',
-  /** 創刊号の週（月曜）。号数はここからの週数で数える */
-  firstIssue: '2026-12-07',
+  themeColor: '#ffffff',
 } as const;
 
 /** ゲーム本体を配信するオリジン。本番はポータルと別オリジン（サブドメイン）にする */

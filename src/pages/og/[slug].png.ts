@@ -2,24 +2,24 @@ import type { APIRoute, GetStaticPaths } from 'astro';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import sharp from 'sharp';
-import { getGames, thumbPath } from '../../lib/games';
+import { getGames } from '../../lib/games';
 import { SITE } from '../../site.config';
 
-// SNS共有用の 1200x630 PNG をビルド時に作る（サムネ画像を中央に配置。文字は入れない。SVG / WebP どちらでも可）
-// src/assets/og/<slug>.webp（1200px幅の横長版、配信はしない）があればポスターの代わりにそれを使う
+// SNS共有用の 1200x630 PNG をビルド時に作る。
+// src/assets/og/<slug>.webp（1200px幅の横長、配信はしない）があればそれを使い、なければサイトのマークを白地の中央に置く
 export const getStaticPaths: GetStaticPaths = async () => {
   const games = await getGames();
   return [
     { params: { slug: 'default' }, props: { file: 'public/favicon.svg' } },
-    ...games.map((g) => ({ params: { slug: g.id }, props: { file: existsSync(`src/assets/og/${g.id}.webp`) ? `src/assets/og/${g.id}.webp` : `public${thumbPath(g)}` } })),
+    ...games.map((g) => ({ params: { slug: g.id }, props: { file: existsSync(`src/assets/og/${g.id}.webp`) ? `src/assets/og/${g.id}.webp` : 'public/favicon.svg' } })),
   ];
 };
 
-export const GET: APIRoute = async ({ params, props }) => {
+export const GET: APIRoute = async ({ props }) => {
   const file = (props as { file: string }).file;
-  const svg = await readFile(file);
-  const inner = await sharp(svg, { density: 300 })
-    .resize(params.slug === 'default' ? 360 : 1040, params.slug === 'default' ? 360 : 585, { fit: 'contain', background: SITE.themeColor })
+  const isMark = file.endsWith('.svg');
+  const inner = await sharp(await readFile(file), { density: 300 })
+    .resize(isMark ? 280 : 1040, isMark ? 280 : 585, { fit: 'contain', background: SITE.themeColor })
     .png()
     .toBuffer();
   const png = await sharp({ create: { width: 1200, height: 630, channels: 4, background: SITE.themeColor } })

@@ -1,35 +1,33 @@
 ---
-// 連載カード（扉絵＋タイトル＋あおり）。目次以外の一覧で使う
+// ゲームのタイル（色ベタにタイトル）＋一行の紹介。押すとゲームページを開いてすぐ始まる
 import type { Game } from '../lib/games';
-import { playPath, thumbPath } from '../lib/games';
-interface Props { game: Game; eager?: boolean }
-const { game, eager = false } = Astro.props;
+import { playPath } from '../lib/games';
+interface Props { game: Game }
+const { game } = Astro.props;
 const s = game.data.score;
+const pcOnly = !game.data.devices.includes('mobile');
 ---
-<article class="card" data-slug={game.id} data-better={s.better} data-unit={s.unit} data-decimals={s.decimals}>
-  <a href={playPath(game.id)}>
-    <div class="thumb">
-      <img src={thumbPath(game)} alt="" width="225" height="400" loading={eager ? 'eager' : 'lazy'} decoding="async" />
-      <span class="sfx card-sfx" aria-hidden="true">{game.data.sfx}</span>
-    </div>
-    <h3>{game.data.title}</h3>
-  </a>
-  <p class="logline">{game.data.logline}</p>
-  <p class="meta">
-    {!game.data.devices.includes('mobile') && <span>⌨️ PC only</span>}
-    <span class="best" hidden></span>
-  </p>
-</article>
+<a class="card" href={playPath(game.id)} data-slug={game.id} data-unit={s.unit} data-decimals={s.decimals}>
+  <span class="tile" style={`background:${game.data.color}`}>
+    <span class="tile-title">{game.data.title}</span>
+  </span>
+  <span class="body">
+    <span class="logline">{game.data.logline}</span>
+    <span class="meta">
+      {game.data.tags.includes('Versus') && <span>Versus</span>}
+      {pcOnly && <span>PC only</span>}
+      <span class="best" hidden></span>
+    </span>
+  </span>
+</a>
 <style>
-  .card { background: var(--card); border: 3px solid var(--ink); box-shadow: var(--shadow); transition: transform 0.12s, box-shadow 0.12s; }
-  .card:hover { transform: translate(-2px, -3px); box-shadow: 6px 7px 0 var(--ink); }
-  .card a { text-decoration: none; color: inherit; display: block; }
-  .thumb { position: relative; border-bottom: 3px solid var(--ink); overflow: hidden; background: var(--ink); }
-  img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; object-position: center 70%; }
-  .card-sfx { position: absolute; right: 6px; bottom: 4px; font-size: 2.2rem; transform: rotate(-10deg); -webkit-text-stroke-width: 6px; }
-  h3 { margin: 10px 10px 2px; }
-  .logline { font-size: 1rem; margin: 0 10px 8px; line-height: 1.4; font-weight: 600; }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.875rem; margin: 0 10px 12px; }
-  .best { background: var(--ink); color: #fff; padding: 0 8px; font-weight: 700; }
+  .card { display: flex; flex-direction: column; color: var(--fg); text-decoration: none; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #fff; }
+  .card:hover .tile-title { text-decoration: underline; text-underline-offset: 4px; }
+  .tile { display: flex; align-items: flex-end; aspect-ratio: 16 / 9; padding: 14px 16px; }
+  .tile-title { color: #fff; font-weight: 800; font-size: 1.5rem; line-height: 1.1; letter-spacing: -0.02em; }
+  .body { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 14px; }
+  .logline { font-size: 1rem; line-height: 1.45; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.875rem; color: var(--muted); }
+  .best { font-weight: 700; color: var(--fg); }
   .best[hidden] { display: none; }
 </style>

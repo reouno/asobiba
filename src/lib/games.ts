@@ -4,7 +4,7 @@ import { SITE } from '../site.config';
 export type Game = CollectionEntry<'games'>;
 
 export async function getGames(): Promise<Game[]> {
-  const all = await getCollection('games');
+  const all = await getCollection('games', (g) => !g.data.hidden);
   return all.sort(
     (a, b) => b.data.weight - a.data.weight || b.data.publishedAt.getTime() - a.data.publishedAt.getTime(),
   );
@@ -21,7 +21,7 @@ export function gamePath(slug: string): string {
   return `/games/${slug}/`;
 }
 
-/** サイト内の導線用。連載ページを開いた瞬間にゲームが始まる（Read & Play を押す1タップを省く） */
+/** サイト内の導線用。ゲームページを開いた瞬間にゲームが始まる（Play を押す1タップを省く） */
 export function playPath(slug: string): string {
   return `${gamePath(slug)}#play`;
 }
@@ -50,14 +50,4 @@ export function videoGameJsonLd(game: Game, site: URL | undefined) {
     author: { '@type': 'Organization', name: SITE.name },
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', availability: 'https://schema.org/InStock' },
   };
-}
-
-export function thumbPath(game: Game): string {
-  return game.data.thumb ?? `/series/${game.id}.webp`;
-}
-
-/** 今週の号数（創刊週を No.1 とする） */
-export function issueNo(now = new Date()): number {
-  const start = Date.parse(`${SITE.firstIssue}T00:00:00Z`);
-  return Math.max(1, Math.floor((now.getTime() - start) / (7 * 86400_000)) + 1);
 }

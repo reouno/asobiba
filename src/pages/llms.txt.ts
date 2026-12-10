@@ -10,11 +10,11 @@ export const GET: APIRoute = async ({ site }) => {
     '',
     `> ${SITE.description}`,
     '',
-    '- The site is framed as a weekly battle-manga magazine: each game is a "series" with its own poster, rivals and a reader poll.',
-    '- All games are free and need no account. Open a series page and press Read & Play to start.',
+    '- All games are free and need no account. Open a game page and press Play to start.',
+    '- Some games are live versus matches. Empty seats are filled by CPU players, which are always labeled CPU.',
     '- Each game is labeled with its supported devices: Mobile, PC (keyboard), or Mobile & PC.',
     '',
-    '## Series',
+    '## Games',
     '',
     ...games.map(
       (g) => `- [${g.data.title}](${new URL(gamePath(g.id), site)}): ${g.data.logline} ${g.data.description} (${CATEGORIES[g.data.category].label}; ${deviceLabel(g.data.devices)}; controls: ${g.data.controls})`,
@@ -22,7 +22,7 @@ export const GET: APIRoute = async ({ site }) => {
     '',
     '## Categories',
     '',
-    ...Object.entries(CATEGORIES).map(([k, c]) => `- [${c.label}](${new URL(`/category/${k}/`, site)}): ${c.description}`),
+    ...Object.entries(CATEGORIES).filter(([k]) => games.some((g) => g.data.category === k)).map(([k, c]) => `- [${c.label}](${new URL(`/category/${k}/`, site)}): ${c.description}`),
     '',
   ];
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
