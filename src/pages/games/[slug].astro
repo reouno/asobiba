@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import GamePlayer from '../../components/GamePlayer.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import GameGrid from '../../components/GameGrid.astro';
-import { getGames, videoGameJsonLd, absolute, gamePath, playPath, thumbPath, type Game } from '../../lib/games';
+import { getGames, videoGameJsonLd, absolute, gamePath, playPath, deviceLabel, type Game } from '../../lib/games';
 import { CATEGORIES } from '../../site.config';
 import { render } from 'astro:content';
 
@@ -17,10 +17,6 @@ const { Content } = await render(game);
 const cat = CATEGORIES[game.data.category];
 const related = games.filter((g) => g.id !== game.id).slice(0, 6);
 const pcOnly = !game.data.devices.includes('mobile');
-const seriesNo = games.findIndex((g) => g.id === game.id) + 1;
-const sc = game.data.score;
-// ライバルの目標値は整数なので小数点以下を出さない
-const fmtScore = (v: number) => `${Number.isInteger(v) ? v : v.toFixed(sc.decimals)}${sc.unit ? (sc.unit.length > 1 ? ' ' : '') + sc.unit : ''}`;
 
 const jsonLd = [
   videoGameJsonLd(game, Astro.site),
@@ -36,93 +32,48 @@ const jsonLd = [
 ];
 ---
 <Base title={`${game.data.title} - Play Free Online`} description={game.data.description} image={`/og/${game.id}.png`} type="article" jsonLd={jsonLd}>
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Cover</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
-  <header class="series-head">
-    <p class="series-no">Series No.{String(seriesNo).padStart(2, '0')}</p>
-    <h1>{game.data.title}</h1>
-    <p class="logline">{game.data.logline}</p>
-    <p class="meta">🎮 {game.data.controls}</p>
-  </header>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">All games</a> › <a href={`/category/${game.data.category}/`}>{cat.label}</a></nav>
+  <h1>{game.data.title}</h1>
+  <p class="logline">{game.data.logline}</p>
 
   <GamePlayer
     slug={game.id}
     title={game.data.title}
-    thumb={thumbPath(game)}
+    color={game.data.color}
     orientation={game.data.orientation}
     pcOnly={pcOnly}
-    sfx={game.data.sfx}
     score={game.data.score}
-    rivals={game.data.rivals}
     next={related[0] && { href: playPath(related[0].id), title: related[0].data.title }}
   />
 
-  {game.data.rivals.length > 0 && (
-    <section class="rivals" data-slug={game.id} data-better={sc.better} aria-labelledby="rivals-title">
-      <h2 id="rivals-title"><span class="tag-title"><span>Rivals</span></span></h2>
-      <ol>
-        {game.data.rivals.map((r) => (
-          <li data-score={r.score}>
-            <span class="r-name">{r.name}</span>
-            <span class="r-score">{fmtScore(r.score)}</span>
-            <span class="r-line">"{r.line}"</span>
-            <span class="r-down" hidden>Defeated</span>
-          </li>
-        ))}
-      </ol>
-      <p class="r-note">Rivals are characters of this series, not other players.</p>
-    </section>
-  )}
+  <dl class="facts">
+    <div><dt>Controls</dt><dd>{game.data.controls}</dd></div>
+    <div><dt>Devices</dt><dd>{deviceLabel(game.data.devices)}</dd></div>
+  </dl>
 
   <p class="desc">{game.data.description}</p>
 
   <AdSlot slot="" />
 
-  <article class="body panel"><Content /></article>
+  <article class="body"><Content /></article>
 
   {related.length > 0 && (
     <section>
-      <h2><span class="tag-title"><span>More in this issue</span></span></h2>
+      <h2>More games</h2>
       <GameGrid games={related} />
     </section>
   )}
 </Base>
-<script>
-  // 自分のベストで倒したライバルに「Defeated」の判を押す
-  import { load } from '../../scripts/progress';
-  for (const sec of document.querySelectorAll<HTMLElement>('.rivals')) {
-    const best = load().best[sec.dataset.slug!];
-    if (best === undefined) continue;
-    const lower = sec.dataset.better === 'lower';
-    for (const li of sec.querySelectorAll<HTMLElement>('li')) {
-      const s = Number(li.dataset.score);
-      const down = lower ? best < s : best > s;
-      li.classList.toggle('is-down', down);
-      li.querySelector<HTMLElement>('.r-down')!.hidden = !down;
-    }
-  }
-</script>
 <style>
-  .crumbs { font-size: 0.9rem; color: var(--muted); }
-  .crumbs a { color: var(--muted); }
-  .series-head { margin: 4px 0 12px; }
-  .series-no { display: inline-block; margin: 0; font-family: var(--display); letter-spacing: 0.1em; background: var(--red); color: #fff; padding: 1px 10px 0; transform: skew(-8deg); }
-  h1 { margin: 6px 0 4px; }
-  .logline { font-size: 1.1rem; font-weight: 800; margin: 0 0 10px; }
-  .meta { font-size: 0.95rem; font-weight: 700; color: var(--muted); margin: 0; }
-  .rivals ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-  .rivals li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; background: #fff; border: 3px solid var(--ink); padding: 8px 12px; box-shadow: var(--shadow); }
-  .r-name { font-family: var(--display); font-size: 1.25rem; letter-spacing: 0.03em; text-transform: uppercase; }
-  .r-score { font-family: var(--display); font-size: 1.25rem; color: var(--red-dark); }
-  .r-line { grid-column: 1 / -1; font-style: italic; font-size: 0.95rem; }
-  .rivals li.is-down { background: var(--paper-dark); color: var(--muted); }
-  .r-down { position: absolute; right: 12px; top: 50%; translate: 0 -50%; rotate: -10deg; font-family: var(--display); font-size: 1.4rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--red-dark); border: 3px solid var(--red-dark); padding: 0 8px; background: rgb(255 255 255 / 0.85); }
-  .r-down[hidden] { display: none; }
-  .r-note { font-size: 0.875rem; color: var(--muted); margin: 8px 0 0; }
-  .desc { margin-top: 20px; font-size: 1.02rem; }
-  .body { margin-top: 18px; }
-  .body :global(h2) { display: inline-block; margin: 18px 0 8px; padding: 2px 12px 0; background: var(--ink); color: #fff; font-size: 1.3rem; }
-  .body :global(h2:first-child) { margin-top: 0; }
-  .body :global(table) { border-collapse: collapse; }
-  .body :global(th), .body :global(td) { border: 2px solid var(--ink); padding: 2px 12px; }
-  .body :global(th) { background: var(--paper-dark); }
+  .crumbs { font-size: 0.95rem; color: var(--muted); padding-top: 4px; }
+  .crumbs a { color: var(--muted); display: inline-block; padding: 10px 0; }
+  h1 { margin: 2px 0 4px; }
+  .logline { font-size: 1.05rem; margin: 0 0 12px; color: var(--muted); }
+  .facts { display: grid; gap: 4px; margin: 16px 0 0; font-size: 0.95rem; }
+  .facts div { display: flex; gap: 8px; }
+  .facts dt { font-weight: 700; min-width: 5.5em; }
+  .facts dd { margin: 0; }
+  .desc { margin-top: 16px; font-size: 1.05rem; }
+  .body { margin-top: 8px; max-width: 70ch; }
+  .body :global(h2) { font-size: 1.2rem; margin: 28px 0 8px; }
 </style>

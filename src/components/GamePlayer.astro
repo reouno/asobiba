@@ -1,23 +1,21 @@
 ---
 /*
- * 連載ページのプレイ枠。
- * - ゲーム本体（iframe）は「Read & Play」を押すまで一切読み込まない。サイト内のリンク（#play 付き）から来たときだけ、開いた瞬間に始める
- * - 1回終わるごとに、誌面側で「見開き」の結果を出す（擬音・自分のゴースト・ライバル・編集長）
- * - 「Rise again（再起）」で iframe を読み直さずに即座に次の回を始める（Portal.onRestart）
+ * ゲームページのプレイ枠。
+ * - ゲーム本体（iframe）は「Play」を押すまで一切読み込まない。サイト内のリンク（#play 付き）から来たときだけ、開いた瞬間に始める
+ * - 1回終わるごとに、ポータル側で結果（スコア・自己ベストとの差・Play again・次のゲーム）を出す
+ * - 「Play again」で iframe を読み直さずに即座に次の回を始める（Portal.onRestart）
  */
 import { PLAY_ORIGIN, playUrl } from '../site.config';
 interface Props {
   slug: string;
   title: string;
-  thumb: string;
+  color: string;
   orientation: 'portrait' | 'landscape';
   pcOnly: boolean;
-  sfx: string;
   score: { label: string; unit: string; better: 'lower' | 'higher'; decimals: number };
-  rivals: { name: string; score: number; line: string }[];
   next?: { href: string; title: string };
 }
-const { slug, title, thumb, orientation, pcOnly, sfx, score, rivals, next } = Astro.props;
+const { slug, title, color, orientation, pcOnly, score, next } = Astro.props;
 const src = playUrl(slug);
 // 本番は別オリジンなので allow-same-origin を付けてもポータル側には触れない
 const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
@@ -32,74 +30,44 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
   data-better={score.better}
   data-unit={score.unit}
   data-decimals={score.decimals}
-  data-sfx={sfx}
-  data-rivals={JSON.stringify(rivals)}
 >
-  <div class="stage">
+  <div class="stage" style={`--game: ${color}`}>
     <div class="gate">
-      <img src={thumb} alt="" width="450" height="800" fetchpriority="high" />
-      <button type="button" class="btn play">Read &amp; Play ▶</button>
+      <p class="gate-title">{title}</p>
+      <button type="button" class="btn play">Play</button>
     </div>
-    <div class="spread" hidden aria-live="polite">
-      <p class="sfx sp-sfx"></p>
-      <p class="sp-head"></p>
-      <p class="sp-score"></p>
-      <p class="sp-label"></p>
-      <div class="sp-rival" hidden>
-        <p class="sp-rival-name"></p>
-        <p class="sp-rival-line"></p>
-      </div>
-      <p class="sp-ghost"></p>
-      <div class="sp-editor">
-        <img class="sp-editor-img" src="/art/editor-rage.webp" width="96" height="96" alt="The Editor-in-Chief" loading="lazy" />
-        <p class="sp-editor-line"></p>
-      </div>
-      <button type="button" class="btn rise">↻ Rise again</button>
-      {next && <a class="sp-next" href={next.href}>Next series: {next.title} →</a>}
+    <div class="result" hidden aria-live="polite">
+      <p class="r-head"></p>
+      <p class="r-score"></p>
+      <p class="r-label"></p>
+      <p class="r-best"></p>
+      <button type="button" class="btn again">Play again</button>
+      {next && <a class="r-next" href={next.href}>Next: {next.title}</a>}
     </div>
   </div>
-  {pcOnly && <p class="note">⌨️ This series needs a keyboard. Read it on a PC.</p>}
+  {pcOnly && <p class="note">This game needs a keyboard. Play it on a PC.</p>}
   <div class="tools" hidden>
-    <button type="button" class="fs">⛶ Fullscreen</button>
+    <button type="button" class="fs">Fullscreen</button>
     <span class="streak" aria-live="polite"></span>
   </div>
 </section>
 <script>
   import { recordPlay, recordScore, formatScore, currentStreak, type Better } from '../scripts/progress';
-  import { pick, DEFEAT_LINES, FIRST_LINES, BEST_LINES } from '../lib/editor';
   import { currentLang } from '../scripts/lang';
   type PortalMsg = { source: 'portal-sdk'; type: string; value?: number; label?: string };
-  type Rival = { name: string; score: number; line: string };
-
-  // 見開きの擬音。負けは「ガーン」系の落胆、更新は「ドドン」系。前回と同じ音は続けない
-  const DEFEAT_SFX = ['ガーン', 'ズーン', 'ガガーン'];
-  const BEST_SFX = ['ドドン', 'ゴゴゴゴ', 'ドンッ'];
-  let lastSfx = '';
-  const fresh = (list: string[]) => {
-    const pool = list.filter((s) => s !== lastSfx);
-    return (lastSfx = pick(pool.length ? pool : list));
-  };
 
   for (const el of document.querySelectorAll<HTMLElement>('.player')) {
     const stage = el.querySelector<HTMLElement>('.stage')!;
     const gate = el.querySelector<HTMLElement>('.gate')!;
-    const spread = el.querySelector<HTMLElement>('.spread')!;
+    const result = el.querySelector<HTMLElement>('.result')!;
     const tools = el.querySelector<HTMLElement>('.tools')!;
-    const rise = el.querySelector<HTMLButtonElement>('.rise')!;
-    const $ = (sel: string) => spread.querySelector<HTMLElement>(sel)!;
+    const again = el.querySelector<HTMLButtonElement>('.again')!;
+    const $ = (sel: string) => result.querySelector<HTMLElement>(sel)!;
     const slug = el.dataset.slug!;
     const better = el.dataset.better as Better;
     const unit = el.dataset.unit ?? '';
     const decimals = Number(el.dataset.decimals ?? 0);
-    const seriesSfx = el.dataset.sfx ?? 'ドンッ';
-    const rivals: Rival[] = JSON.parse(el.dataset.rivals ?? '[]');
     const fmt = (v: number) => formatScore(v, unit, decimals);
-    // ライバルの目標値は整数なので小数点以下を出さない
-    const fmtR = (v: number) => formatScore(v, unit, Number.isInteger(v) ? 0 : decimals);
-    // better の向きで「v は target を超えたか」
-    const beats = (v: number, target: number) => (better === 'lower' ? v < target : v > target);
-    // ライバルは弱い順に並べる（lower なら記録が遅い順）
-    rivals.sort((a, b) => (better === 'lower' ? b.score - a.score : a.score - b.score));
     const expected = el.dataset.playOrigin || location.origin;
     let frame: HTMLIFrameElement | null = null;
     let showTimer = 0;
@@ -113,7 +81,7 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       frame.title = el.dataset.title!;
       frame.setAttribute('sandbox', el.dataset.sandbox!);
       frame.allow = 'fullscreen; autoplay; gamepad';
-      // ゲームの表示言語はポータルが伝える（作り手の確認用の日本語表示。portal-sdk.js が受ける）
+      // ゲームの表示言語はポータルが伝える（日本語表示。portal-sdk.js が受ける）
       frame.addEventListener('load', () => send('lang', { lang: currentLang() }));
       gate.replaceWith(frame);
       tools.hidden = false;
@@ -122,75 +90,45 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       frame.focus({ preventScroll: true });
     });
 
-    // 目次や表紙から来たら、もう一度 Play を押させない
-    // 使ったら #play を消す（再読み込みや戻る、URL の共有で勝手に始まって票が増えないように）
+    // 一覧から来たら、もう一度 Play を押させない
+    // 使ったら #play を消す（再読み込みや戻る、URL の共有で勝手に始まらないように）
     if (location.hash === '#play') { history.replaceState(history.state, '', location.pathname + location.search); playBtn.click(); }
 
     el.querySelector('.fs')!.addEventListener('click', () => {
       if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
     });
 
-    function hideSpread() {
+    function hideResult() {
       clearTimeout(showTimer);
-      spread.hidden = true;
+      result.hidden = true;
     }
 
-    rise.addEventListener('click', () => {
-      hideSpread();
+    again.addEventListener('click', () => {
+      hideResult();
       send('restart');
       frame?.focus({ preventScroll: true });
     });
 
     function showResult(v: number, label: string) {
       const { isBest, prev } = recordScore(slug, v, better);
-      const best = isBest ? v : prev!;
       const first = prev === undefined;
-      // 今回はじめて倒したライバル（いちばん強い相手を見せる）
-      const fallen = rivals.filter((r) => beats(v, r.score) && (first || !beats(prev!, r.score))).pop();
-      const nextRival = rivals.find((r) => !beats(best, r.score));
-
-      spread.classList.toggle('is-best', isBest);
-      $('.sp-sfx').textContent = isBest ? (first ? seriesSfx : fresh(BEST_SFX)) : fresh(DEFEAT_SFX);
-      $('.sp-head').textContent = first ? 'First record' : isBest ? 'New record!' : 'Not good enough';
-      $('.sp-score').textContent = fmt(v);
-      $('.sp-label').textContent = label;
-      $('.sp-label').hidden = !label;
-
-      // 自分のゴースト（自己ベスト）との差
-      $('.sp-ghost').textContent = first
-        ? 'Your ghost is born. Now it waits for you.'
+      result.classList.toggle('is-best', isBest && !first);
+      $('.r-head').textContent = first ? 'First score' : isBest ? 'New best!' : 'Game over';
+      $('.r-score').textContent = fmt(v);
+      $('.r-label').textContent = label;
+      $('.r-label').hidden = !label;
+      // 自己ベストとの差（次の1回の目標）
+      $('.r-best').textContent = first
+        ? 'Now beat it.'
         : isBest
-          ? `You left your ghost ${fmt(Math.abs(v - prev!))} behind.`
-          : `Your ghost beat you by ${fmt(Math.abs(v - prev!))}.`;
+          ? `${fmt(Math.abs(v - prev!))} better than your old best`
+          : `Your best: ${fmt(prev!)} (${fmt(Math.abs(v - prev!))} to go)`;
 
-      // ライバル
-      const box = $('.sp-rival');
-      box.hidden = rivals.length === 0;
-      if (fallen) {
-        box.className = 'sp-rival is-down';
-        $('.sp-rival-name').textContent = `${fallen.name} defeated!`;
-        $('.sp-rival-line').textContent = nextRival ? `Next rival: ${nextRival.name} (${fmtR(nextRival.score)})` : 'Every rival in this series has fallen.';
-      } else if (nextRival) {
-        box.className = 'sp-rival';
-        $('.sp-rival-name').textContent = `Rival: ${nextRival.name} · ${fmtR(nextRival.score)} · ${fmt(Math.abs(nextRival.score - best))} to go`;
-        $('.sp-rival-line').textContent = `"${nextRival.line}"`;
-      } else if (rivals.length) {
-        box.className = 'sp-rival is-down';
-        $('.sp-rival-name').textContent = 'No rivals left standing.';
-        $('.sp-rival-line').textContent = 'Only your ghost remains.';
-      }
-
-      // 編集長（負け: 怒鳴る / 初記録: 冷笑 / 更新: しぶしぶ）
-      const mood = !isBest ? 'rage' : first ? 'sneer' : 'smirk';
-      $('.sp-editor-img').setAttribute('src', `/art/editor-${mood}.webp`);
-      $('.sp-editor-line').textContent = pick(!isBest ? DEFEAT_LINES : first ? FIRST_LINES : BEST_LINES);
-
-      // ゲーム側の倒れる演出を少し見せてから見開きを出す
+      // ゲーム側の倒れる演出を少し見せてから結果を出す
       clearTimeout(showTimer);
       showTimer = window.setTimeout(() => {
-        spread.hidden = false;
-        spread.classList.remove('in'); void spread.offsetWidth; spread.classList.add('in');
-        rise.focus({ preventScroll: true });
+        result.hidden = false;
+        again.focus({ preventScroll: true });
       }, 650);
     }
 
@@ -199,11 +137,11 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
       const msg = e.data;
       if (!msg || msg.source !== 'portal-sdk') return;
       if (msg.type === 'start') {
-        // 1回遊ぶごとに1票（人気投票）。連続日数もここで数える
-        hideSpread();
-        const { store, streakUp } = recordPlay(slug);
+        // 遊んだ回数と連続日数をここで数える
+        hideResult();
+        const { store } = recordPlay(slug);
         const n = currentStreak(store);
-        el.querySelector('.streak')!.textContent = streakUp && n > 1 ? `🔥 ${n} day streak!` : `🔥 ${n} day streak`;
+        el.querySelector('.streak')!.textContent = n > 1 ? `${n}-day streak` : '';
       }
       // 今はブラウザ内の記録と表示だけ。将来ここでポイント付与APIを呼ぶ（サーバー側で検証）
       if (msg.type === 'score' && typeof msg.value === 'number' && Number.isFinite(msg.value)) {
@@ -214,55 +152,34 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
 </script>
 <style>
   .player { margin: 8px auto 0; }
-  .stage { position: relative; width: 100%; background: var(--ink); border: 4px solid var(--ink); box-shadow: var(--shadow-lg); overflow: hidden; }
+  .stage { position: relative; width: 100%; background: #111; border-radius: var(--radius); overflow: hidden; }
   .landscape .stage { aspect-ratio: 16 / 9; }
   .portrait .stage { aspect-ratio: 9 / 16; max-height: 86vh; max-width: calc(86vh * 9 / 16); margin: 0 auto; }
-  .gate { position: absolute; inset: 0; background: var(--ink) var(--tone-dark); }
-  .gate img { width: 100%; height: 100%; object-fit: contain; }
+  .gate { position: absolute; inset: 0; background: var(--game); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; text-align: center; }
+  .gate-title { margin: 0; color: #fff; font-weight: 800; font-size: clamp(2rem, 9vw, 3rem); line-height: 1.1; letter-spacing: -0.02em; }
+  .gate .btn { background: #fff; color: var(--fg); min-width: 160px; font-size: 1.25rem; }
   .stage :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .stage:fullscreen { max-width: none; max-height: none; border: 0; }
-  .play { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; font-size: 1.6rem; white-space: nowrap; animation: throb 1.2s ease-in-out infinite; }
-  @keyframes throb { 50% { scale: 1.07; } }
-  .note { font-size: 0.95rem; font-weight: 700; background: var(--paper-dark); border: 2px solid var(--ink); padding: 4px 10px; margin: 10px 0 0; }
-  .tools { display: flex; gap: 12px; align-items: center; margin-top: 10px; font-size: 0.9rem; }
+  .stage:fullscreen { max-width: none; max-height: none; border-radius: 0; }
+  .note { font-size: 0.95rem; background: var(--surface); border-radius: var(--radius); padding: 8px 12px; margin: 10px 0 0; }
+  .tools { display: flex; gap: 16px; align-items: center; margin-top: 8px; font-size: 0.95rem; }
   .tools[hidden] { display: none; }
-  .fs { font: inherit; font-weight: 700; border: 2px solid var(--ink); background: #fff; color: var(--ink); padding: 2px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
-  .streak { font-weight: 800; }
+  .fs { font: inherit; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; color: var(--fg); min-height: 44px; padding: 0 14px; cursor: pointer; }
+  .streak { font-weight: 700; }
 
-  /* 結果の見開き：墨ベタに集中線、巨大な擬音、白フチの見出し */
-  .spread {
-    position: absolute; inset: 0; z-index: 5; overflow-y: auto; color: #fff; text-align: center;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px 14px;
-    background:
-      repeating-conic-gradient(from 0deg at 50% 30%, rgb(255 255 255 / 0.11) 0deg 2deg, transparent 2deg 9deg),
-      radial-gradient(circle at 50% 30%, #3a0006 0%, var(--ink) 62%);
+  /* 結果：ゲームの上に白いパネル。数字を大きく、ボタンは1つ */
+  .result {
+    position: absolute; inset: 0; z-index: 5; overflow-y: auto; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 16px;
+    background: rgb(255 255 255 / 0.96); color: var(--fg);
   }
-  .spread[hidden] { display: none; }
-  .spread.is-best { background:
-      repeating-conic-gradient(from 0deg at 50% 30%, rgb(0 0 0 / 0.12) 0deg 2deg, transparent 2deg 9deg),
-      radial-gradient(circle at 50% 30%, #fff 0%, #f3eee2 70%); color: var(--ink); }
-  .spread.in { animation: shake 0.35s; }
-  .spread.in .sp-sfx { animation: slam 0.45s cubic-bezier(.2,1.4,.4,1) both; }
-  .spread p { margin: 0; }
-  .sp-sfx { font-size: clamp(3.2rem, 16vw, 5.6rem); color: var(--red); -webkit-text-stroke: 9px #fff; transform: rotate(-8deg); }
-  .is-best .sp-sfx { -webkit-text-stroke-color: var(--ink); color: #fff; }
-  .sp-head { font-family: var(--display); font-size: clamp(1.8rem, 9vw, 2.6rem); text-transform: uppercase; letter-spacing: 0.04em; line-height: 1; }
-  .sp-score { font-family: var(--display); font-size: clamp(2.6rem, 14vw, 4rem); line-height: 1; color: #fff; -webkit-text-stroke: 8px var(--red); paint-order: stroke fill; }
-  .is-best .sp-score { -webkit-text-stroke-color: var(--ink); }
-  .sp-label { font-family: var(--display); letter-spacing: 0.08em; background: var(--red); color: #fff; padding: 1px 10px 0; transform: skew(-8deg); }
-  .sp-label[hidden] { display: none; }
-  .sp-rival { max-width: 34ch; border: 2px solid currentColor; padding: 6px 10px; margin-top: 4px; }
-  .sp-rival[hidden] { display: none; }
-  .sp-rival-name { font-weight: 800; font-size: 1rem; }
-  .sp-rival-line { font-style: italic; font-size: 0.95rem; }
-  .sp-rival.is-down { background: var(--red); color: #fff; border-color: var(--red); }
-  .sp-rival.is-down .sp-rival-name { font-family: var(--display); font-weight: 400; font-size: 1.3rem; letter-spacing: 0.04em; text-transform: uppercase; }
-  .sp-ghost { font-size: 1rem; font-weight: 700; }
-  .sp-editor { display: flex; align-items: center; gap: 8px; max-width: 36ch; margin: 2px 0; text-align: left; }
-  .sp-editor-img { flex-shrink: 0; width: 84px; height: 84px; object-fit: contain; }
-  .sp-editor-line { background: #fff; color: var(--ink); border: 3px solid var(--ink); padding: 6px 10px; font-weight: 800; font-size: 1rem; line-height: 1.3; }
-  .rise { font-size: 1.6rem; padding: 10px 30px 8px; margin-top: 4px; box-shadow: 5px 5px 0 #fff; }
-  .is-best .rise { box-shadow: 5px 5px 0 var(--ink); }
-  .sp-next { color: inherit; font-size: 0.95rem; margin-top: 4px; }
-  @media (max-height: 640px) { .sp-editor-img { width: 60px; height: 60px; } .sp-sfx { font-size: 3rem; } }
+  .result[hidden] { display: none; }
+  .result p { margin: 0; }
+  .r-head { font-size: 1.3rem; font-weight: 700; }
+  .is-best .r-head { color: var(--accent); }
+  .r-score { font-size: clamp(3rem, 14vw, 4.5rem); font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .r-label { font-size: 0.95rem; color: var(--muted); }
+  .r-label[hidden] { display: none; }
+  .r-best { font-size: 1rem; color: var(--muted); }
+  .again { margin-top: 12px; min-width: 200px; }
+  .r-next { margin-top: 4px; padding: 12px 8px; font-size: 1rem; color: var(--fg); }
 </style>

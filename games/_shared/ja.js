@@ -1,98 +1,56 @@
 /*
- * 作り手の確認用の日本語表示（CLAUDE.md「言語」）。
- * 公開版は英語のまま。?lang=ja のときだけ読み込み、画面の英語を表示の段階で日本語に差し替える。
+ * 日本語表示（CLAUDE.md「言語」。本番でも残す）。
+ * 表示の基本は英語。?lang=ja のときだけ読み込み、画面の英語を表示の段階で日本語に差し替える。
  *   - ポータル: src/scripts/lang.ts が動的 import して translateDom() を呼ぶ
  *   - ゲーム: portal-sdk.js が動的 import して translateDom() と patchCanvas() を呼ぶ
  * 画面の英語を足したり変えたりしたら、同じ PR でここにも足す。
- * 連載のタイトル（Iron Palm 25 など）とロゴは英語のまま。説明・台詞・ボタン・結果は全部訳す。
+ * ゲームのタイトル（The Last Fly など）とロゴは英語のまま。説明・台詞・ボタン・結果は全部訳す。
  */
 
 /** そのまま置き換える文（前後の空白と連続する空白は無視して引く。大文字小文字は区別する: ロゴの 'FLY' を訳さないため） */
 const DICT = {
-  // ---- 誌面の枠（ヘッダー・フッター） ----
+  // ---- サイトの枠（ヘッダー・フッター） ----
   'Asobiba home': 'Asobiba トップ',
-  'Puzzle series': 'パズルの連載',
-  'Action series': 'アクションの連載',
+  'All games': 'すべてのゲーム',
   About: 'このサイトについて',
   'Privacy Policy': 'プライバシーポリシー',
   'Terms of Use': '利用規約',
   Site: 'サイト',
-  'Every series is an original work.': '連載はすべてオリジナル作品です。',
-  'The Editor-in-Chief': '編集長',
   Advertisement: '広告',
   Breadcrumb: 'パンくずリスト',
-  Cover: '表紙',
 
   // ---- 404 ----
   'Page not found': 'ページが見つからない',
-  'This page got cancelled.': 'このページは打ち切られた。',
-  'Wrong page! Get back to the cover before I cancel YOU.': 'ページ違いだ！ お前まで打ち切られる前に表紙へ戻れ。',
-  'Back to the cover': '表紙へ戻る',
+  "This page doesn't exist, or it has moved.": 'このページはないか、移動した。',
+  'See all games': 'すべてのゲームを見る',
+  'No games here yet.': 'ここにはまだゲームがない。',
 
-  // ---- 表紙・目次 ----
-  "This week's cover": '今週号の表紙',
-  'Battle manga you play.': '遊べるバトル漫画誌。',
-  'Free browser games. No download, no sign-up.': '無料のブラウザゲーム。ダウンロードも登録もいらない。',
-  'Read & Play ▶': '読んで遊ぶ ▶',
-  Contents: '目次',
+  // ---- トップ・一覧 ----
+  'Free browser games': '無料のブラウザゲーム',
+  'Quick to start. No download, no sign-up.': 'すぐ遊べる。ダウンロードも登録もいらない。',
+  Versus: '対戦',
   'PC only': 'PC専用',
-  '⌨️ PC only': '⌨️ PC専用',
-  'Series in this issue': '今号の連載',
 
-  // ---- 編集長の一言（src/lib/editor.ts） ----
-  'Another reader. Fine. Pick a series and try not to embarrass yourself.': 'また読者か。いいだろう。連載を選べ。恥はかくなよ。',
-  'Every chapter you play is a vote. The weakest series gets the axe.': '1回遊ぶたびに1票だ。いちばん弱い連載は打ち切る。',
-  'This magazine has no room for quitters. The exit is that way.': 'この雑誌に逃げる奴の居場所はない。出口はあっちだ。',
-  'Slower than your own ghost. Again.': '自分のゴーストより遅い。もう1回。',
-  'Is that a chapter or an apology? Rise again.': 'それは1話か、それとも詫び状か？ 立て。',
-  "I've read better from the mailroom. Go again.": '郵便係の原稿のほうがまだマシだ。もう1回。',
-  'You call that a fight? The reader poll is watching.': 'それで戦ったつもりか？ 読者アンケートが見てるぞ。',
-  'Pathetic. One more, and make it count.': '情けない。もう1回だ。今度は決めろ。',
-  'First chapters are always ugly. Now beat it.': '第1話はいつだって見苦しい。さあ、超えてみろ。',
-  'A record. Barely. Do it again, faster.': '記録は記録だ。ギリギリな。もう1回、もっと速く。',
-  "...Not bad. Don't let it go to your head.": '……悪くない。調子に乗るなよ。',
-  "Hmph. I'll allow it. Now do it again.": 'フン、認めてやる。さあ、もう1回だ。',
-  'The poll might even notice. Might.': 'アンケートも気づくかもな。かも、だ。',
+  // ---- プレイ枠と結果（GamePlayer） ----
+  Play: '遊ぶ',
+  'Play again': 'もう1回',
+  'First score': '初めての記録',
+  'New best!': '自己ベスト更新！',
+  'Game over': 'ゲームオーバー',
+  'Now beat it.': '次はこれを超えよう。',
+  Fullscreen: '全画面',
+  'This game needs a keyboard. Play it on a PC.': 'このゲームはキーボードが要る。PCで遊ぼう。',
 
-  // ---- 読者カード（PlayerBar） ----
-  'READER CARD': '読者カード',
-  'day streak': '日連続',
-  'chapters read': '話読んだ',
-  'chapter read': '話読んだ',
-  "Today's chapter is in. The Editor grudgingly approves.": '今日の1話は読んだな。編集長もしぶしぶ認めている。',
-  'Read today or your streak gets cancelled.': '今日読まないと、連続記録は打ち切りだ。',
-  'Streak cancelled. Start a new one today.': '連続記録は打ち切られた。今日からまた始めろ。',
-
-  // ---- 読者アンケート ----
-  'Reader Poll': '読者アンケート',
-  'Every chapter you play is a vote. Last place gets the axe.': '1回遊ぶたびに1票。最下位は打ち切り。',
-  votes: '票',
-  vote: '票',
-  'ON THE CHOPPING BLOCK': '打ち切り候補',
-  'Votes are counted on this device for now. Your votes, your poll.': '票は今のところこの端末で数えている。あなたの票で決まるアンケートだ。',
-
-  // ---- プレイ枠と結果の見開き（GamePlayer） ----
-  'First record': '初記録',
-  'New record!': '新記録！',
-  'Not good enough': 'まだ足りない',
-  'Your ghost is born. Now it waits for you.': 'あなたのゴーストが生まれた。次はこいつが待っている。',
-  'Your ghost is born.': 'あなたのゴーストが生まれた。',
-  'Every rival in this series has fallen.': 'この連載のライバルは全員倒れた。',
-  'No rivals left standing.': '立っているライバルはもういない。',
-  'Only your ghost remains.': '残るのは自分のゴーストだけ。',
-  '⌨️ This series needs a keyboard. Read it on a PC.': '⌨️ この連載はキーボードが要る。PCで読もう。',
-  '⛶ Fullscreen': '⛶ 全画面',
-  '↻ Rise again': '↻ 再起',
-  'Rise again': '再起',
-
-  // ---- 連載ページ ----
-  Rivals: 'ライバル',
-  Defeated: '撃破',
-  'Rivals are characters of this series, not other players.': 'ライバルはこの連載の登場人物で、ほかのプレイヤーではない。',
+  // ---- ゲームページ ----
+  Controls: '操作',
+  Devices: '対応端末',
+  Mobile: 'スマホ',
+  'PC (keyboard)': 'PC（キーボード）',
+  'Mobile & PC': 'スマホ・PC',
+  'More games': 'ほかのゲーム',
   'How to play': '遊び方',
   Scoring: '得点',
   Tips: 'コツ',
-  'More in this issue': '今号のほかの連載',
   Belts: '帯',
   Time: 'タイム',
   Belt: '帯',
@@ -104,13 +62,12 @@ const DICT = {
   Action: 'アクション',
   'Fast games for quick fingers and sharp reactions.': '指の速さと反応で勝負するゲーム。',
 
-  // あおり・説明（src/content/games/*.md）
-  'Twenty-five boards. One palm. No mercy for the slow.': '板は25枚。掌はひとつ。遅い奴に情けはない。',
-  'Five flies. One swatter. Every fly for itself.': 'ハエ5匹、ハエたたき1人。仲間なんていない。',
-  'One fly. A kitchen full of swatters. It will not go quietly.': 'ハエ1匹、台所はハエたたきだらけ。黙っては落ちない。',
+  // 紹介・説明（src/content/games/*.md）
+  'Dodge the swatters, grab the sugar, and last as long as you can.': 'ハエたたきをかわし、砂糖を取り、できるだけ長く生き延びよう。',
+  'Live versus. Five flies against one swatter. Play either side.': 'リアルタイム対戦。ハエ5匹とハエたたき1人。どちらの側でも遊べる。',
   'You are the last fly in the kitchen. Dodge the swatters, steal the sugar, and survive as long as you can. Drag to fly on mobile, arrow keys on PC.':
     'あなたは台所に残った最後のハエ。ハエたたきをかわし、砂糖を奪い、できるだけ長く生き延びろ。スマホはドラッグ、PCは矢印キーで飛ぶ。',
-  'You are the last fly in a kitchen full of people with swatters. A dark shadow shows where the next swatter will land. Get out from under it before it slams down. One hit and the chapter is over.':
+  'You are the last fly in a kitchen full of people with swatters. A dark shadow shows where the next swatter will land. Get out from under it before it slams down. One hit and the run is over.':
     'あなたは、ハエたたきを持った人だらけの台所に残った最後のハエ。次にハエたたきが落ちる場所には黒い影が出る。振り下ろされる前に影の下から逃げろ。1発くらえばその回は終わり。',
   'On a phone, drag anywhere on the screen to fly. On a PC, use the arrow keys or WASD, or drag with the mouse.':
     'スマホは画面のどこでもドラッグして飛ぶ。PCは矢印キーかWASD、またはマウスでドラッグ。',
@@ -119,18 +76,14 @@ const DICT = {
   'Slip out from under a swatter by a hair for a +20 bonus': 'ハエたたきの下から間一髪で逃げると+20点のボーナス',
   'Every 15 seconds the kitchen gets angrier: more swatters, less warning': '15秒ごとに台所の怒りが増す。ハエたたきは増え、影が出てから落ちるまでが短くなる',
   'Your best score is saved in your browser. Press M to turn sound on or off.': '自己ベストはブラウザに保存される。Mキーで音のオン・オフ。',
-  'Four flies of legend wait in the kitchen, each with a score to beat. They are characters of this series, not other players.':
-    '台所には伝説のハエが4匹、それぞれ超えるべき点数を持って待っている。この連載の登場人物で、ほかのプレイヤーではない。',
   'Don’t park in one spot. Half the swatters aim at where you are right now': '1か所に止まるな。ハエたたきの半分は今いる場所を狙ってくる',
   'Move early: the shadow grows darker just before the slam': '早めに動け。振り下ろす直前に影が濃くなる',
   'Sugar near a fresh shadow is bait. Sometimes it’s worth it': '出たばかりの影のそばの砂糖はエサだ。それでも取る価値があるときもある',
-  'Smash 25 numbered boards in order, 1 to 25, as fast as you can. A one-tap time attack where the dojo\'s rivals rank you by belt. Free on mobile and PC.':
-    '番号の付いた25枚の板を1から25まで順に、できるだけ速く割れ。道場のライバルが帯で格付けするワンタップのタイムアタック。スマホでもPCでも無料。',
+  'Smash 25 numbered boards in order, 1 to 25, as fast as you can. A one-tap time attack. Free on mobile and PC.':
+    '番号の付いた25枚の板を1から25まで順に、できるだけ速く割れ。ワンタップのタイムアタック。スマホでもPCでも無料。',
   'Twenty-five wooden boards, each painted with a number from 1 to 25, are stacked in a 5×5 grid. Smash them in order, starting from 1. The clock stops when board 25 breaks.':
     '1から25の番号が書かれた木の板が5×5に並んでいる。1から順に割っていけ。25枚目が割れたところで時計が止まる。',
   'Hitting the wrong board costs you 0.5 seconds. Your best time is saved in your browser.': '違う板を叩くと0.5秒のペナルティ。自己ベストはブラウザに保存される。',
-  'Four rivals wait in the dojo, each with a time to beat. Beat one and the next steps up. They are characters of this series, not other players.':
-    '道場では4人のライバルが、それぞれ超えるべきタイムを持って待っている。1人倒すと次が出てくる。この連載の登場人物で、ほかのプレイヤーではない。',
   'While you look for the next board, try to remember where the one after it is': '次の板を探しながら、その次の板の場所も覚えておこう',
   'Keep your eyes near the center and take in the whole grid at once instead of scanning cell by cell': '1マスずつ目で追わず、中央あたりを見て盤面全体を一度にとらえよう',
   'Three quick hits in a row start a combo. Stall for 3 seconds and the next board glows': '3枚続けて素早く割るとコンボ。3秒止まると次の板が光る',
@@ -147,18 +100,15 @@ const DICT = {
     'ハエは叩かれたら負け。1秒ごとに10点、角砂糖で+50点、間一髪で+20点、ラウンドを生き延びるごとに+150点',
   'As the swatter, you lose when a round ends with flies still buzzing. You earn 100 per fly and +200 for clearing the kitchen, and a clean kitchen keeps your run going':
     'ハエたたきは、ハエが残ったままラウンドが終わったら負け。ハエ1匹で100点、全滅させると+200点。全滅させれば続けて遊べる',
-  'A round lasts 40 seconds. Rise again and you’re back in at once, in the body of a CPU fly if the round is still on':
-    '1ラウンドは40秒。再起するとすぐ戻れる。ラウンドの途中ならCPUのハエの体に入って続ける',
+  'A round lasts 40 seconds. Play again and you’re back in at once, in the body of a CPU fly if the round is still on':
+    '1ラウンドは40秒。「もう1回」ですぐ戻れる。ラウンドの途中ならCPUのハエの体に入って続ける',
   'You play live against other people in the same kitchen. When there aren’t enough people, CPU players take the empty seats. They are always marked CPU, and a real player takes their seat as soon as one joins.':
     '同じ台所にいるほかの人とリアルタイムで対戦する。人が足りないときは空いた席にCPUが入る。CPUには必ずCPUと表示され、人が来たらすぐその席を譲る。',
-  'Four legends of the swarm wait with a score to beat, whichever side you play. They are characters of this series, not other players.':
-    'どちらの側で遊んでも、群れの伝説4匹が超えるべき点数を持って待っている。この連載の登場人物で、ほかのプレイヤーではない。',
   'The fly right next to you is your shield and your weapon': '隣のハエは盾にも武器にもなる',
   'Sugar is bait. The swatter knows you want it': '砂糖はエサだ。ハエたたきはお前が欲しがるのを知っている',
   'Swatter: a crowd is easier to hit than a lone fly': 'ハエたたき側：1匹よりも群れのほうが当てやすい',
-  '🎮 Drag (touch or mouse) / Arrow keys or WASD': '🎮 ドラッグ（タッチかマウス）／矢印キーかWASD',
-  '🎮 Tap / Click': '🎮 タップ／クリック',
-  '🎮 Fly: drag or arrow keys / WASD. Swatter: tap or click where it lands': '🎮 ハエ：ドラッグか矢印キー／WASD。ハエたたき：落とす場所をタップかクリック',
+  'Drag (touch or mouse) / Arrow keys or WASD': 'ドラッグ（タッチかマウス）／矢印キーかWASD',
+  'Fly: drag or arrow keys / WASD. Swatter: tap or click where it lands': 'ハエ：ドラッグか矢印キー／WASD。ハエたたき：落とす場所をタップかクリック',
 
   // 帯
   Grandmaster: '名人',
@@ -166,32 +116,6 @@ const DICT = {
   'Brown belt': '茶帯',
   'Green belt': '緑帯',
   'White belt': '白帯',
-
-  // ライバル（連載の登場人物）と台詞
-  'Splinter Joe': 'ささくれのジョー',
-  'The Oak Widow': '樫の未亡人',
-  'Master Granite': '花崗岩師範',
-  'The Grandmaster': '大名人',
-  "You hit boards like you're apologizing to them.": '板に謝ってるみたいな叩き方だな。',
-  "My grandson breaks faster. He's six.": 'うちの孫のほうが速く割るぞ。6歳だ。',
-  'Speed without fear. You have neither.': '恐れなき速さ。お前にはどちらもない。',
-  'Come back when your palm bleeds.': '掌から血が出たら、また来い。',
-  'Larva No. 9': '幼虫9号',
-  'Old Bluebottle': '老いぼれアオバエ',
-  'The Sugar Baron': '砂糖男爵',
-  'The Kitchen Phantom': '台所の亡霊',
-  'Still crawling, I see.': 'まだ這いつくばってるのか。',
-  "I've dodged better swatters in my sleep.": 'もっとマシなハエたたきを寝ながらかわしてきた。',
-  'Sweetness is earned, rookie.': '甘い汁は勝ち取るものだ、新入り。',
-  'No swatter has ever touched me. Nor will one miss you.': 'ハエたたきが俺に触れたことはない。お前を外すこともない。',
-  'The Maggot Prince': 'ウジ虫王子',
-  'Sergeant Swat': 'ハエたたき軍曹',
-  'Countess Compote': 'コンポート伯爵夫人',
-  'The Last of the Swarm': '群れの最後の一匹',
-  'You call that buzzing?': 'それで羽音のつもりか？',
-  'Four flies in one slap. Your turn.': '一撃でハエ4匹。次はお前だ。',
-  'I outlived three summers in this kitchen. You lasted a minute.': 'この台所で夏を3回越えた。お前は1分だったな。',
-  "They all fell. I didn't. Think about that.": 'みんな落ちた。俺は落ちなかった。よく考えろ。',
 
   // 規約・プライバシー・このサイトについて
   'The service': 'サービス',
@@ -214,15 +138,16 @@ const DICT = {
     'リアルタイム対戦のゲームは、つながっている間だけ、いっしょに遊ぶのに必要なもの（位置、タップ、そのラウンドの点数）を、ゲームが付けた名前（「ハエ #123」など）で送ります。ラウンドが終わったら残さず、あなたとは結びつけません。',
   Contact: 'お問い合わせ',
   '(Contact details go here.)': '（連絡先をここに書く）',
-  'About WEEKLY ASOBIBA': '週刊ASOBIBA について',
-  'WEEKLY ASOBIBA is a weekly battle-manga magazine you play. Every game is a series, drawn with full battle-manga seriousness, even when the hero is a housefly. All series are free and run right in your browser. No install, no account.':
-    '週刊ASOBIBA は、遊べる週刊バトル漫画誌。ゲームはどれも1本の連載で、主人公がイエバエでも本気のバトル漫画として描く。連載はすべて無料で、ブラウザですぐ遊べる。インストールもアカウントもいらない。',
-  'Lose, rise again, beat the rivals. Every chapter you play is a vote in the reader poll, and the series at the bottom goes on the chopping block.':
-    '負けて、再起して、ライバルを倒す。1回遊ぶたびに読者アンケートの1票になり、最下位の連載は打ち切り候補になる。',
-  'Every series, character and illustration here is an original work.': 'ここの連載、キャラクター、イラストはすべてオリジナル作品です。',
+  'About Asobiba': 'Asobiba について',
+  'Asobiba is a small site of quick games that run right in your browser. They are free, with no install and no account.':
+    'Asobiba は、ブラウザですぐ遊べる短いゲームを集めた小さなサイトです。無料で、インストールもアカウントもいりません。',
+  "Some games are live versus matches. When there aren't enough people online, CPU players fill the empty seats, and they are always marked CPU.":
+    '一部のゲームはリアルタイム対戦です。人が足りないときは空いた席に CPU が入り、必ず CPU と表示されます。',
+  'Your best scores and play streak are saved only in this browser.': '自己ベストと連続プレイ日数は、このブラウザにだけ保存されます。',
+  'Every game and illustration here is an original work.': 'ここのゲームとイラストはすべてオリジナル作品です。',
   'Supported devices': '対応端末',
-  'Games are tested on the latest Chrome, Safari, Edge and Firefox. Each series is labeled "Mobile", "PC (keyboard)" or "Mobile & PC".':
-    '最新の Chrome、Safari、Edge、Firefox で動作を確かめています。連載ごとに「スマホ」「PC（キーボード）」「スマホ・PC」の表示があります。',
+  'Games are tested on the latest Chrome, Safari, Edge and Firefox. Each game is labeled "Mobile", "PC (keyboard)" or "Mobile & PC".':
+    '最新の Chrome、Safari、Edge、Firefox で動作を確かめています。ゲームごとに「スマホ」「PC（キーボード）」「スマホ・PC」の表示があります。',
   '(Operator name and contact go here.)': '（運営者名と連絡先をここに書く）',
 
   // ---- Iron Palm 25（ゲーム） ----
@@ -343,17 +268,12 @@ const PATTERNS = [
   [/^Under (\d+) s$/, (m) => m[1] + '秒未満'],
   [/^(\d+)–(\d+) s$/, (m) => m[1] + '〜' + m[2] + '秒'],
   [/^(\d+) s or more$/, (m) => m[1] + '秒以上'],
-  [/^Series No\.(\d+)$/, (m) => '連載 No.' + m[1]],
-  [/^Next series: (.+) →$/, (m) => '次の連載：' + m[1] + ' →'],
+  [/^Next: (.+)$/, (m) => '次：' + keep(m[1])],
   [/^Play (.+)$/, (m) => m[1] + ' を遊ぶ'],
-  [/^Your best (.+)$/, (m) => '自己ベスト ' + amt(m[1])],
-  [/^🔥 (\d+) day streak(!?)$/, (m) => '🔥 ' + m[1] + '日連続' + (m[2] ? '！' : '')],
-  [/^You left your ghost (.+) behind\.$/, (m) => '自分のゴーストを' + amt(m[1]) + '引き離した。'],
-  [/^Your ghost is (.+) behind you\.$/, (m) => 'ゴーストを' + amt(m[1]) + '引き離した。'],
-  [/^Your ghost beat you by (.+)\.$/, (m) => 'ゴーストに' + amt(m[1]) + '負けた。'],
-  [/^(.+) defeated!$/, (m) => keep(m[1]) + 'を倒した！'],
-  [/^Next rival: (.+) \((.+)\)$/, (m) => '次のライバル：' + keep(m[1]) + '（' + amt(m[2]) + '）'],
-  [/^Rival: (.+) · (.+) · (.+) to go$/, (m) => 'ライバル：' + keep(m[1]) + '・' + amt(m[2]) + '・あと' + amt(m[3])],
+  [/^Your best: (.+) \((.+) to go\)$/, (m) => '自己ベスト：' + amt(m[1]) + '（あと' + amt(m[2]) + '）'],
+  [/^Your best: (.+)$/, (m) => '自己ベスト：' + amt(m[1])],
+  [/^(.+) better than your old best$/, (m) => '前の自己ベストを' + amt(m[1]) + '上回った'],
+  [/^(\d+)-day streak$/, (m) => m[1] + '日連続'],
   [/^(.+) is under (\d+) s\.$/, (m) => keep(m[1]) + 'は' + m[2] + '秒未満。'],
   [/^New record · (.+)$/, (m) => '新記録・' + keep(m[1])],
   [/^(\d+) HIT COMBO$/, (m) => m[1] + '連打コンボ'],
@@ -370,7 +290,6 @@ const PATTERNS = [
   // 対戦の結果表：名前 · swatter / · swatted、末尾に CPU
   // （t() が空白を1つにまとめてから引くので、'  CPU' もここでは ' CPU'）
   [/^(.+?)( · swatter| · swatted)?( CPU)?$/, (m) => (m[2] || m[3] || m[1] === 'You' ? keep(m[1]) + (m[2] === ' · swatter' ? '・ハエたたき' : m[2] ? '・撃沈' : '') + (m[3] ? '  CPU' : '') : null)],
-  [/^© (\d+) WEEKLY ASOBIBA\. (.+)$/, (m) => '© ' + m[1] + ' 週刊ASOBIBA. ' + keep(m[2])],
   [/^(.+) - Play Free Online \| (.+)$/, (m) => m[1] + '（無料で遊べる）| ' + m[2]],
   [/^Free (.+) Games \| (.+)$/, (m) => '無料の' + keep(m[1]) + 'ゲーム | ' + m[2]],
   [/^(.+) \| Asobiba$/, (m) => (lookup(m[1]) == null ? null : lookup(m[1]) + ' | Asobiba')]
@@ -382,7 +301,7 @@ function lookup(k) {
     const m = k.match(re);
     if (m) { const r = fn(m); if (r != null) return r; }
   }
-  // 何文かがつながったもの（'Your ghost is born. Black belt is under 18 s.' など）は文ごとに訳す
+  // 何文かがつながったもの（'Black belt is under 18 s. Grandmaster is under 12 s.' など）は文ごとに訳す
   const parts = k.split(/(?<=[.!?])\s+/);
   if (parts.length > 1) {
     const out = parts.map(lookup);

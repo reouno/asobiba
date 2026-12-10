@@ -1,27 +1,22 @@
 ---
 title: The Last Fly
 description: You are the last fly in the kitchen. Dodge the swatters, steal the sugar, and survive as long as you can. Drag to fly on mobile, arrow keys on PC.
-logline: One fly. A kitchen full of swatters. It will not go quietly.
-sfx: バシッ
+logline: Dodge the swatters, grab the sugar, and last as long as you can.
 category: action
 tags: [Action, Dodge, Endless]
 devices: [mobile, pc]
+color: "#0e7490"
 orientation: portrait
 controls: Drag (touch or mouse) / Arrow keys or WASD
 score: { label: Best, unit: pts, better: higher, decimals: 0 }
-rivals:
-  - { name: Larva No. 9, score: 150, line: "Still crawling, I see." }
-  - { name: Old Bluebottle, score: 400, line: "I've dodged better swatters in my sleep." }
-  - { name: The Sugar Baron, score: 800, line: "Sweetness is earned, rookie." }
-  - { name: The Kitchen Phantom, score: 1500, line: "No swatter has ever touched me. Nor will one miss you." }
 publishedAt: 2026-12-08
-updatedAt: 2026-12-09
+updatedAt: 2026-12-10
 weight: 5
 ---
 
 ## How to play
 
-You are the last fly in a kitchen full of people with swatters. A dark shadow shows where the next swatter will land. Get out from under it before it slams down. One hit and the chapter is over.
+You are the last fly in a kitchen full of people with swatters. A dark shadow shows where the next swatter will land. Get out from under it before it slams down. One hit and the run is over.
 
 On a phone, drag anywhere on the screen to fly. On a PC, use the arrow keys or WASD, or drag with the mouse.
 
@@ -34,9 +29,6 @@ On a phone, drag anywhere on the screen to fly. On a PC, use the arrow keys or W
 
 Your best score is saved in your browser. Press M to turn sound on or off.
 
-## Rivals
-
-Four flies of legend wait in the kitchen, each with a score to beat. They are characters of this series, not other players.
 
 ## Tips
 

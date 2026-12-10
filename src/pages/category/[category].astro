@@ -22,7 +22,7 @@ const jsonLd = [{
 }];
 ---
 <Base title={`Free ${cat.label} Games`} description={`${cat.description} Play free ${cat.label.toLowerCase()} games in your browser, no download needed.`} jsonLd={jsonLd} noindex={games.length === 0}>
-  <h1><span class="tag-title"><span>{cat.label}</span></span></h1>
+  <h1>{cat.label}</h1>
   <p class="muted">{cat.description}</p>
-  {games.length ? <GameGrid games={games} eagerCount={4} /> : <p>No series yet.</p>}
+  {games.length ? <GameGrid games={games} /> : <p>No games here yet. <a href="/">See all games</a></p>}
 </Base>

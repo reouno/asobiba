@@ -15,15 +15,12 @@ const games = defineCollection({
     /** ゲーム画面の向き。iframe の比率に使う */
     orientation: z.enum(['portrait', 'landscape']),
     controls: z.string(),
-    /** 連載のあおり文（表紙・目次に出す一行）。英語で 90 文字以内 */
+    /** 一覧とゲームページに出す一行の紹介。英語で 90 文字以内 */
     logline: z.string().max(90),
-    /** 連載を象徴するカタカナの擬音（目次や結果の見開きに出す） */
-    sfx: z.string().default('ドンッ'),
-    /**
-     * 連載のライバル（作中の架空キャラ。実在のプレイヤーではない）。
-     * score は better の向きで並べた「越えるべき記録」。line は負けている相手にかける煽り
-     */
-    rivals: z.array(z.object({ name: z.string(), score: z.number(), line: z.string() })).default([]),
+    /** 一覧のタイルとプレイ前の画面の色。白い文字が読めるよう、白との差が 4.5:1 以上の色にする */
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    /** 棚上げしたゲーム。一覧・ページ・sitemap から外す（ゲーム本体は残す。古い URL は public/_redirects で振り替える） */
+    hidden: z.boolean().default(false),
     /** スコアの見せ方。ベスト記録の比較と表示に使う */
     score: z
       .object({
@@ -33,8 +30,6 @@ const games = defineCollection({
         decimals: z.number().int().min(0).max(3).default(0),
       })
       .default({ label: 'Score', unit: '', better: 'higher', decimals: 0 }),
-    /** 連載の扉絵（縦 9:16）。省略時は /series/<slug>.webp。Gemini で描いて WebP にし public/series/ に置く */
-    thumb: z.string().optional(),
     /** 将来の有料ゲーム用。初期版は free のみ */
     price: z.literal('free').default('free'),
     /** 将来のユーザー投稿用。初期版は運営のみ */
