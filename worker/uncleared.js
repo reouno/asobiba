@@ -123,12 +123,21 @@ export class StageLab extends DurableObject {
         }
         if (this.meta('lastStepAt', null) == null) this.setMeta('lastStepAt', now);
       } else {
-        s.attempts++; if (res.cleared) s.clears++; this.save(s);
+        // 世代交代で一覧から外れた（子を生んだ・あふれた）が、まだ誰もクリアしていないステージ。
+        // 外れる直前の一覧から選んだ人や、続けて挑んだ人のクリアも、最初のクリアとして名前を残す
+        s.attempts++;
+        if (res.cleared) {
+          s.clears++;
+          if (s.clearedBy == null) { s.status = 'cleared'; s.clearedBy = p.num; s.clearedAt = now; firstClear = true; }
+        }
+        this.save(s);
       }
+      // 世代交代で状態が変わっていることがあるので、返す前に読み直す
+      const fresh = this.sql.exec('SELECT * FROM stages WHERE id = ?', s.id).toArray()[0];
+      const now_s = fresh ? this.row(fresh) : s;
       const act = this.active(), triedNow = this.tried(p.num);
-      const cur = act.find((x) => x.id === s.id) || s;
-      const nx = nextFor(act, cur, mode === 'on' ? triedNow : new Set());
-      return json({ result: res, firstClear, name: 'Player #' + p.num, stage: { id: s.id, attempts: s.attempts, status: s.status },
+      const nx = nextFor(act, now_s, mode === 'on' ? triedNow : new Set());
+      return json({ result: res, firstClear, name: 'Player #' + p.num, stage: { id: s.id, attempts: now_s.attempts, status: now_s.status },
         next: nx ? this.view(nx, triedNow) : null, canAgain: mode === 'off' });
     }
     if (request.method === 'GET' && url.pathname === '/stats') return json(this.stats(now));

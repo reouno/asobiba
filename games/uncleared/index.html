@@ -19,7 +19,7 @@
   .rows { display: grid; gap: 8px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; text-align: left;
     background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-  .row:disabled { opacity: .55; cursor: default; }
+  .row:disabled { cursor: default; background: transparent; border-style: dashed; }
   .row b { display: block; font-size: 17px; }
   .row small { display: block; color: var(--sub); font-size: 14px; }
   .chip { flex: none; font-size: 14px; color: var(--accent); }
@@ -306,7 +306,9 @@ function showResult() {
   const add = (label, fn, primary) => { const b = document.createElement('button'); b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = label; b.addEventListener('click', fn); acts.append(b); return b; };
   if (rep.error) {
     $('r-title').textContent = won ? 'Cleared!' : 'Out';
-    $('r-text').textContent = rep.error === 409 ? 'You already tried this stage. One try per stage.' : "Couldn't save this run. The server didn't answer.";
+    $('r-text').textContent = rep.error === 409 ? 'You already tried this stage. One try per stage.'
+      : rep.error === 429 ? "This clear came in too fast to count. Play it through to save it."
+      : "Couldn't save this run. The server didn't answer.";
     add('All stages', toList, true);
     return;
   }
@@ -316,8 +318,9 @@ function showResult() {
   } else {
     $('r-title').textContent = r.reason === 'saw' ? `Hit a saw on ${of}` : r.reason === 'time' ? `Out of time on ${of}` : `Missed the platform on ${of}`;
     $('r-text').textContent = REVIEW ? 'Tag this stage, or try it again.'
-      : rep.canAgain ? `Nobody has cleared this stage in ${rep.stage.attempts} tries.`
-      : 'One try per stage. The next one comes from the same parent.';
+      : rep.canAgain ? `${rep.stage.status === 'active' ? `Nobody has cleared this stage in ${rep.stage.attempts} tries.` : 'This stage has had its children and left the list.'}`
+      : rep.next && rep.next.parent != null && rep.next.parent === cur.parent ? 'One try per stage. The next one comes from the same parent.'
+      : rep.next ? 'One try per stage.' : "One try per stage. You've tried every stage for now.";
   }
   $('r-tags').hidden = !REVIEW;
   if (REVIEW) for (const b of $('r-tags').querySelectorAll('button')) b.classList.toggle('sel', tags[cur.id] === b.dataset.tag);
