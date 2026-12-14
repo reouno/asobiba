@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Uncleared</title>
+<style>
+  :root { --bg: #0f1216; --fg: #f4f6f8; --sub: #b6bec8; --line: #2a313a; --card: #181d24; --accent: #38bdf8; --bad: #f87171; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .screen { position: absolute; inset: 0; overflow: auto; }
+  #list { padding: 20px 16px 40px; max-width: 520px; margin: 0 auto; box-sizing: border-box; position: relative; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 28px 0 8px; }
+  .lead { color: var(--sub); margin: 0 0 6px; }
+  .me { color: var(--sub); font-size: 14px; margin: 0 0 16px; }
+  .rows { display: grid; gap: 8px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; text-align: left;
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .row:disabled { cursor: default; background: transparent; border-style: dashed; }
+  .row b { display: block; font-size: 17px; }
+  .row small { display: block; color: var(--sub); font-size: 14px; }
+  .chip { flex: none; font-size: 14px; color: var(--accent); }
+  .hall { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .hall li { color: var(--sub); font-size: 14px; }
+  .note { color: var(--sub); font-size: 14px; }
+  .err { color: var(--bad); }
+  .btn { min-height: 48px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #062033; font-weight: 700; }
+  #play { display: grid; place-items: center; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; outline: none; touch-action: none; }
+  #back, #mute { position: absolute; top: 8px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: rgba(255,255,255,.12); font-size: 18px; }
+  #back { left: 8px; }
+  #mute { right: 8px; }
+  #result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8,10,13,.82); padding: 16px; }
+  .panel { width: min(100%, 420px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; box-sizing: border-box; }
+  .panel h2 { margin: 0 0 6px; font-size: 22px; }
+  .panel p { margin: 0 0 10px; }
+  .bar { display: flex; gap: 3px; margin: 12px 0 14px; }
+  .bar i { flex: 1; height: 10px; border-radius: 2px; background: var(--line); }
+  .bar i.on { background: var(--accent); }
+  .bar i.fail { background: var(--bad); }
+  .acts { display: grid; gap: 8px; }
+  .tags { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .tags .btn.sel { border-color: var(--accent); color: var(--accent); }
+  textarea { width: 100%; box-sizing: border-box; min-height: 120px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; font: 14px/1.4 ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<section id="list" class="screen">
+  <h1>Uncleared</h1>
+  <p class="lead" id="lead">Every stage here has been cleared by AI. No human has cleared any of them yet.</p>
+  <p class="lead" id="rule">A stage that nobody clears has children, and they change a little each time.</p>
+  <p class="me" id="me"></p>
+  <p class="err" id="err" hidden></p>
+  <div class="rows" id="stages"></div>
+  <div id="hallBox" hidden>
+    <h2>Cleared by a human</h2>
+    <ul class="hall" id="hall"></ul>
+  </div>
+  <div id="reviewBox" hidden>
+    <h2>Your tags</h2>
+    <p class="note">Tag each stage after you play it. Copy the list when you're done.</p>
+    <textarea id="tagOut" readonly aria-label="Tags"></textarea>
+    <p><button class="btn" id="copy">Copy tags</button></p>
+  </div>
+</section>
+
+<section id="play" class="screen" hidden>
+  <canvas id="c" tabindex="0" aria-label="Uncleared game"></canvas>
+  <button id="back" aria-label="Back to all stages">←</button>
+  <button id="mute" aria-label="Sound on/off (M)">🔊</button>
+  <div id="result" hidden aria-live="polite">
+    <div class="panel">
+      <h2 id="r-title"></h2>
+      <div class="bar" id="r-bar"></div>
+      <p id="r-text"></p>
+      <div class="tags" id="r-tags" hidden>
+        <button class="btn" data-tag="playable">Playable</button>
+        <button class="btn" data-tag="unfair">Unfair</button>
+        <button class="btn" data-tag="boring">Boring</button>
+      </div>
+      <div class="acts" id="r-acts"></div>
+    </div>
+  </div>
+</section>
+
+<script src="../_sdk/portal-sdk.js"></script>
+<script src="../_shared/fx.js"></script>
+<script type="module">
+/*
+ * Uncleared（ステージ進化案の試作。一覧に出さない隠しページ）。
+ * 中身は sim.js、世代交代はサーバー（worker/uncleared.js）。この画面は一覧・プレイ・結果の3つだけ。
+ * ?review=1 で、自動生成した試遊用 20 個（review.json）を順に遊び、「遊べる / 理不尽 / 退屈」を付けられる（サーバーには送らない）。
+ * ?onetry=on / off で 1回きりを切り替える（確認用）。
+ * 単体で開く前提のページなので、結果はゲームの中で出す（ポータルには埋め込まない）。
+ */
+import { W, GAP, PR, TPS, decode, platX, sawX, posOn, tryJump, jumpLift, unpack } from './sim.js';
+
+const H = 640;
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const REVIEW = q.get('review') === '1';
+const ONETRY = q.get('onetry') === 'on' || q.get('onetry') === 'off' ? q.get('onetry') : null;
+const API = '/api/uncleared';
+
+// ---- 自分の番号（端末に覚える。名前はサーバーが付ける） ----
+function playerId() {
+  let id = null;
+  try { id = localStorage.getItem('uncleared:player'); } catch (e) {}
+  if (!id || !/^[a-z0-9]{16,40}$/.test(id)) {
+    const a = new Uint8Array(12); crypto.getRandomValues(a);
+    id = Array.from(a, (b) => (b % 36).toString(36)).join('') + Date.now().toString(36);
+    try { localStorage.setItem('uncleared:player', id); } catch (e) {}
+  }
+  return id;
+}
+const ME = playerId();
+
+// ---- 一覧 ----
+let data = null; // { me, mode, stages, hall }
+let review = null, tags = {};
+try { tags = JSON.parse(localStorage.getItem('uncleared:review') || '{}'); } catch (e) {}
+
+async function load() {
+  $('err').hidden = true;
+  try {
+    if (REVIEW) {
+      if (!review) review = await (await fetch('review.json', { cache: 'no-store' })).json();
+      data = { me: null, mode: 'off', hall: [], stages: review.stages.map((s) => ({ id: s.n, gen: 0, parent: null, genes: s.genes, floors: s.floors, attempts: 0, tried: false })) };
+    } else {
+      const r = await fetch(`${API}/list?player=${ME}${ONETRY ? '&onetry=' + ONETRY : ''}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      data = await r.json();
+    }
+  } catch (e) {
+    $('err').textContent = "Can't reach the server. Try again in a moment.";
+    $('err').hidden = false;
+    return;
+  }
+  renderList();
+}
+
+function renderList() {
+  $('me').textContent = REVIEW ? 'Review set: 20 stages made by the generator.' : data.me.name + (data.mode === 'on' ? ' · One try per stage' : '');
+  if (REVIEW) { $('lead').textContent = 'Play each stage and tag it.'; $('rule').hidden = true; }
+  const box = $('stages'); box.textContent = '';
+  for (const s of data.stages) {
+    const b = document.createElement('button');
+    b.className = 'row';
+    const left = document.createElement('span');
+    const name = document.createElement('b');
+    name.textContent = REVIEW ? `Review ${s.id}` : `Stage #${s.id}`;
+    const sub = document.createElement('small');
+    sub.textContent = REVIEW ? `${s.floors} floors` : `Gen ${s.gen} · ${s.floors} floors · ${s.attempts} tries`;
+    left.append(name, sub);
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = REVIEW ? (tags[s.id] ? TAG[tags[s.id]] : '') : s.tried ? 'Tried' : 'AI cleared';
+    b.append(left, chip);
+    if (!REVIEW && data.mode === 'on' && s.tried) b.disabled = true;
+    b.addEventListener('click', () => start(s, 'list'));
+    box.append(b);
+  }
+  if (!data.stages.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'No stages right now. Check back soon.'; box.append(p); }
+  $('hallBox').hidden = REVIEW || !data.hall.length;
+  const hall = $('hall'); hall.textContent = '';
+  for (const h of data.hall) {
+    const li = document.createElement('li');
+    li.textContent = `Stage #${h.id} · Gen ${h.gen} · ${h.by || 'Someone'} · after ${h.attempts} tries`;
+    hall.append(li);
+  }
+  $('reviewBox').hidden = !REVIEW;
+  if (REVIEW) $('tagOut').value = data.stages.map((s) => `Review ${s.id}: ${tags[s.id] || '-'}`).join('\n');
+}
+const TAG = { playable: 'Playable', unfair: 'Unfair', boring: 'Boring' };
+$('copy').addEventListener('click', () => { $('tagOut').select(); try { navigator.clipboard.writeText($('tagOut').value); } catch (e) { document.execCommand('copy'); } });
+
+// ---- プレイ ----
+const cv = $('c'), g = cv.getContext('2d');
+let scale = 1, dpr = 1;
+function resize() {
+  scale = Math.min(innerWidth / W, innerHeight / H);
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * scale * dpr); cv.height = Math.round(H * scale * dpr);
+  cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px';
+}
+addEventListener('resize', resize); resize();
+
+let cur = null; // 今のステージ（一覧の1行）
+let st = null, run = null, raf = 0;
+const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+
+function start(stage, via) {
+  const genes = unpack(stage.genes);
+  if (!genes) return;
+  cur = stage; st = decode(genes);
+  run = { state: 'ready', tick: 0, wait: 40, f: 0, dx: 0, taps: [], jump: null, fall: null, end: null, via, cam: 0, acc: 0, last: performance.now(), sent: false };
+  $('list').hidden = true; $('play').hidden = false; $('result').hidden = true;
+  cv.focus();
+  FX.unlock();
+  try { Portal.started(); } catch (e) {}
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+function toList() { cancelAnimationFrame(raf); run = null; $('play').hidden = true; $('list').hidden = false; load(); }
+$('back').addEventListener('click', (e) => { e.stopPropagation(); toList(); });
+$('mute').addEventListener('click', (e) => { e.stopPropagation(); setMute(FX.toggleMute()); });
+function setMute(m) { $('mute').textContent = m ? '🔇' : '🔊'; }
+setMute(FX.isMuted());
+
+function tap() {
+  if (!run || run.state !== 'stand') return;
+  const t = run.tick;
+  const r = tryJump(st, run.f, run.dx, t);
+  run.taps.push(t);
+  run.jump = { t0: t, x0: posOn(st, run.f, run.dx, t), r };
+  run.state = 'jump';
+  FX.blip(run.f * 2);
+}
+$('play').addEventListener('pointerdown', (e) => { if (e.target.closest('button') || !$('result').hidden) return; e.preventDefault(); tap(); });
+addEventListener('keydown', (e) => {
+  if (e.key === 'm' || e.key === 'M') { setMute(FX.toggleMute()); return; }
+  if (!$('result').hidden) {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); const p = document.querySelector('#r-acts .primary'); if (p) p.click(); }
+    return;
+  }
+  if (!$('play').hidden && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp')) { e.preventDefault(); tap(); }
+});
+
+function stepTick() {
+  const r = run;
+  if (r.state === 'ready') { if (--r.wait <= 0) r.state = 'stand'; return; }
+  if (r.state === 'stand') {
+    if (r.tick >= st.limit) { die('time'); return; }
+    r.tick++;
+    return;
+  }
+  if (r.state === 'jump') {
+    r.tick++;
+    const j = r.jump, k = r.tick - j.t0;
+    if (!j.r.ok && j.r.reason === 'saw' && r.tick >= j.r.at) { die('saw'); return; }
+    if (k >= st.jump) {
+      if (!j.r.ok) { die('miss'); return; }
+      r.f++; r.dx = j.r.dx; r.jump = null;
+      if (r.f === st.floors && r.tick > st.limit) { die('time'); return; }
+      if (r.f === st.floors) { r.state = 'won'; r.endWait = 50; FX.win(); finish(); return; }
+      r.state = 'stand';
+      FX.coin();
+    }
+    return;
+  }
+  if (r.state === 'dead' || r.state === 'won') { r.tick++; r.fall && (r.fall.vy += 0.5, r.fall.y -= r.fall.vy); if (--r.endWait <= 0 && !r.shown) showResult(); }
+}
+
+function die(reason) {
+  const r = run, p = where();
+  r.state = 'dead'; r.reason = reason; r.endWait = 55;
+  r.fall = { x: p.x, y: p.y, vy: reason === 'saw' ? -4 : 0 };
+  if (reason === 'time') r.taps.push(st.limit + 1);
+  FX.ko();
+  finish();
+}
+
+// プレイヤーのいる場所（世界座標。y は上が正、階 f の床が f*GAP）
+function where() {
+  const r = run;
+  if (r.fall) return { x: r.fall.x, y: r.fall.y };
+  if (r.jump) {
+    const j = r.jump, k = Math.min(st.jump, r.tick - j.t0);
+    let x = j.x0; const wind = st.list[r.f + 1].wind;
+    for (let i = 1; i <= k; i++) x = Math.max(PR, Math.min(W - PR, x + wind));
+    return { x, y: (r.f + jumpLift(k, st.jump)) * GAP };
+  }
+  return { x: posOn(st, r.f, r.dx, r.tick), y: r.f * GAP };
+}
+
+// ---- 送る ----
+async function finish() {
+  const r = run;
+  if (REVIEW) { r.reply = { result: { cleared: r.state === 'won', floor: r.f }, canAgain: true, next: nextReview(), firstClear: false }; return; }
+  try {
+    const res = await fetch(`${API}/attempt`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ player: ME, stage: cur.id, taps: r.taps, via: r.via, mode: data && data.mode }) });
+    r.reply = res.ok ? await res.json() : { error: res.status };
+  } catch (e) { r.reply = { error: 'net' }; }
+  if (r.shown && run === r) showResult();
+}
+function nextReview() {
+  const i = data.stages.findIndex((s) => s.id === cur.id);
+  return data.stages[i + 1] || null;
+}
+
+// ---- 結果 ----
+function showResult() {
+  const r = run;
+  r.shown = true;
+  if (!r.reply) return; // 返事が来たらもう一度呼ばれる
+  const rep = r.reply, won = r.state === 'won';
+  $('result').hidden = false;
+  const bar = $('r-bar'); bar.textContent = '';
+  for (let i = 1; i <= st.floors; i++) { const b = document.createElement('i'); if (i <= r.f) b.className = 'on'; else if (i === r.f + 1 && !won) b.className = 'fail'; bar.append(b); }
+  const of = `floor ${r.f + 1} of ${st.floors}`;
+  const acts = $('r-acts'); acts.textContent = '';
+  const add = (label, fn, primary) => { const b = document.createElement('button'); b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = label; b.addEventListener('click', fn); acts.append(b); return b; };
+  if (rep.error) {
+    $('r-title').textContent = won ? 'Cleared!' : 'Out';
+    $('r-text').textContent = rep.error === 409 ? 'You already tried this stage. One try per stage.'
+      : rep.error === 429 ? "This clear came in too fast to count. Play it through to save it."
+      : "Couldn't save this run. The server didn't answer.";
+    add('All stages', toList, true);
+    return;
+  }
+  if (won) {
+    $('r-title').textContent = rep.firstClear ? 'First human clear!' : 'Cleared!';
+    $('r-text').textContent = REVIEW ? 'Tag this stage.' : rep.firstClear ? `This stage now carries your name: ${rep.name}. It leaves the list and won't have children.` : 'Someone else cleared it first.';
+  } else {
+    $('r-title').textContent = r.reason === 'saw' ? `Hit a saw on ${of}` : r.reason === 'time' ? `Out of time on ${of}` : `Missed the platform on ${of}`;
+    $('r-text').textContent = REVIEW ? 'Tag this stage, or try it again.'
+      : rep.canAgain ? `${rep.stage.status === 'active' ? `Nobody has cleared this stage in ${rep.stage.attempts} tries.` : 'This stage has had its children and left the list.'}`
+      : rep.next && rep.next.parent != null && rep.next.parent === cur.parent ? 'One try per stage. The next one comes from the same parent.'
+      : rep.next ? 'One try per stage.' : "One try per stage. You've tried every stage for now.";
+  }
+  $('r-tags').hidden = !REVIEW;
+  if (REVIEW) for (const b of $('r-tags').querySelectorAll('button')) b.classList.toggle('sel', tags[cur.id] === b.dataset.tag);
+  const again = !won && rep.canAgain && (REVIEW || rep.stage.status === 'active');
+  if (again) add('Try again', () => start(cur, 'again'), true);
+  if (rep.next) add('Next stage', () => start(rep.next, 'next'), !again);
+  add('All stages', toList, !again && !rep.next);
+}
+for (const b of $('r-tags').querySelectorAll('button')) b.addEventListener('click', () => {
+  tags[cur.id] = b.dataset.tag;
+  try { localStorage.setItem('uncleared:review', JSON.stringify(tags)); } catch (e) {}
+  for (const x of $('r-tags').querySelectorAll('button')) x.classList.toggle('sel', x === b);
+});
+
+// ---- 描く ----
+function frame(now) {
+  if (!run) return;
+  const r = run;
+  r.acc += Math.min(250, now - r.last); r.last = now;
+  while (r.acc >= 1000 / TPS) { stepTick(); r.acc -= 1000 / TPS; if (!run) return; }
+  draw();
+  raf = requestAnimationFrame(frame);
+}
+
+function draw() {
+  const r = run, p = where();
+  const target = Math.max(0, p.y - GAP * 1.2);
+  r.cam += (target - r.cam) * 0.12;
+  const sy = (wy) => H - 150 - (wy - r.cam);
+  g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+  g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, H);
+  const t = r.tick;
+  const lo = Math.max(0, Math.floor((r.cam - 200) / GAP)), hi = Math.min(st.floors, Math.ceil((r.cam + H) / GAP));
+  for (let i = lo; i <= hi; i++) {
+    const y = sy(i * GAP);
+    const f = st.list[i];
+    // 風（階 i-1 と i のあいだ）
+    if (i > 0 && f.wind) {
+      g.strokeStyle = 'rgba(125,211,252,.35)'; g.lineWidth = 2;
+      for (let k = 0; k < 5; k++) {
+        const x = ((k * 83 + t * f.wind * 6) % W + W) % W, yy = y + 18 + k * 14;
+        g.beginPath(); g.moveTo(x, yy); g.lineTo(x + Math.sign(f.wind) * 22, yy); g.stroke();
+      }
+    }
+    // 丸ノコ
+    if (i > 0 && f.saw) {
+      const sx = sawX(st, i, t), sY = sy((i - 0.5) * GAP) - PR, rr = f.saw.r;
+      g.save(); g.translate(sx, sY); g.rotate(t * 0.25);
+      g.fillStyle = '#f87171';
+      g.beginPath();
+      for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, rad = k % 2 ? rr : rr * 0.72; g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad); }
+      g.closePath(); g.fill();
+      g.fillStyle = '#0f1216'; g.beginPath(); g.arc(0, 0, rr * 0.25, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
+    // 足場
+    if (i === 0) { g.fillStyle = '#3a434e'; g.fillRect(0, y, W, 8); }
+    else {
+      const x = platX(st, i, t);
+      g.fillStyle = i === st.floors ? '#fde047' : '#38bdf8';
+      g.fillRect(x - f.width / 2, y, f.width, 8);
+    }
+  }
+  // プレイヤー
+  const py = sy(p.y) - PR;
+  g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8';
+  g.beginPath(); g.arc(p.x, py, PR, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#0f1216';
+  g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4);
+
+  // 上の情報
+  g.fillStyle = 'rgba(15,18,22,.85)'; g.fillRect(0, 0, W, 60);
+  g.fillStyle = '#f4f6f8'; g.textBaseline = 'middle';
+  g.textAlign = 'center'; g.font = FONT(18);
+  g.fillText(`Floor ${Math.min(r.f + (r.state === 'won' ? 0 : 1), st.floors)} / ${st.floors}`, W / 2, 22);
+  const left = Math.max(0, st.limit - (r.state === 'ready' ? 0 : t)) / TPS;
+  g.font = FONT(16, 500); g.fillStyle = left < 5 ? '#f87171' : '#b6bec8';
+  g.fillText(`${left.toFixed(1)} s left`, W / 2, 46);
+  if (r.state === 'ready' || (r.f === 0 && r.state === 'stand' && t < 150)) {
+    g.fillStyle = '#f4f6f8'; g.font = FONT(17);
+    g.fillText('Tap to jump to the platform above.', W / 2, H - 70);
+  }
+  if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
+}
+
+load();
+</script>
+</body>
+</html>
