@@ -12,6 +12,9 @@
     "run_worker_first": ["/api/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "SWARM", "class_name": "SwarmRoom", "script_name": "asobiba" }]
+    "bindings": [
+      { "name": "SWARM", "class_name": "SwarmRoom", "script_name": "asobiba" },
+      { "name": "LAB", "class_name": "StageLab", "script_name": "asobiba" }
+    ]
   }
 }

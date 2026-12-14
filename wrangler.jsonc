@@ -14,7 +14,14 @@
   },
   // 対戦ルーム（The Last Fly: Swarm）。SQLite 版の Durable Object は Workers Free でも使える
   "durable_objects": {
-    "bindings": [{ "name": "SWARM", "class_name": "SwarmRoom" }]
+    "bindings": [
+      { "name": "SWARM", "class_name": "SwarmRoom" },
+      // 試作 Uncleared のステージと記録（worker/uncleared.js）
+      { "name": "LAB", "class_name": "StageLab" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SwarmRoom"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SwarmRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["StageLab"] }
+  ]
 }

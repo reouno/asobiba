@@ -1,6 +1,7 @@
 /*
  * ポータルの Worker。静的アセットはそのまま返し、/api/swarm だけをここで受ける。
  *
+ * /api/uncleared … 試作「Uncleared」のステージと記録（worker/uncleared.js）。
  * /api/swarm … 「The Last Fly: Swarm」の対戦ルーム（WebSocket）。
  *   ハエたたき1人 vs ハエ5匹。空いた席は人間らしいボット（CPU）が埋め、
  *   人が入るとボットの席をそのまま引き継ぐ（待ち時間なしで遊べる）。
@@ -8,12 +9,15 @@
  *   誰もいなくなったら止まる（無料枠を食いつぶさない）。
  */
 import { DurableObject } from 'cloudflare:workers';
+import { handleUncleared } from './uncleared.js';
+export { StageLab } from './uncleared.js';
 
 const ROOMS = 8; // ルームの上限。全部埋まったら「満席」を返す
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/uncleared/')) return handleUncleared(request, env, url);
     if (url.pathname === '/api/swarm') {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
       // 他サイトからルームを使わせない（Origin がある場合は同じホストだけ）
