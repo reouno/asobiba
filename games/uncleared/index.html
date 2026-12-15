@@ -25,7 +25,7 @@
   .chip { flex: none; font-size: 14px; color: var(--accent); }
   .hall { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
   .hall li { color: var(--sub); font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .hall .btn { min-height: 44px; font-size: 14px; padding: 0 12px; flex: none; }
+  .hall .btn { min-height: 44px; padding: 0 12px; flex: none; }
   .rate { color: var(--fg); font-size: 15px; margin: 0 0 16px; }
   .note { color: var(--sub); font-size: 14px; }
   .err { color: var(--bad); }
@@ -171,13 +171,13 @@ function renderList() {
   if (!data.stages.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'No stages right now. Check back soon.'; box.append(p); }
   const tot = !REVIEW && data.totals;
   $('rate').hidden = !tot || !tot.attempts;
-  if (tot && tot.attempts) $('rate').textContent = `Human clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} clears in ${tot.attempts} tries)`;
+  if (tot && tot.attempts) $('rate').textContent = `Human clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} of ${tot.attempts} tries cleared)`;
   $('hallBox').hidden = REVIEW || !data.hall.length;
   const hall = $('hall'); hall.textContent = '';
   for (const h of data.hall) {
     const li = document.createElement('li');
     const txt = document.createElement('span');
-    txt.textContent = `Stage #${h.id} · ${h.by || 'Someone'} · cleared on try ${h.try || h.attempts}`;
+    txt.textContent = `Stage #${h.id} · ${h.by || 'Someone'} · cleared on try #${h.try || h.attempts} (all players)`;
     const w = document.createElement('button');
     w.className = 'btn'; w.textContent = 'Watch the AI';
     w.addEventListener('click', () => watch(h.id));
@@ -339,7 +339,7 @@ function showResult() {
   if (rep.replay) {
     $('r-tags').hidden = true;
     $('r-title').textContent = won ? 'The AI cleared it' : 'The AI missed';
-    $('r-text').textContent = won ? `${r.taps.length} jumps, ${(Math.max(0, st.limit - r.endTick) / TPS).toFixed(1)} s to spare.` : 'This run should have cleared. Please tell us.';
+    $('r-text').textContent = won ? `${r.taps.length} jumps, ${(Math.max(0, st.limit - r.endTick) / TPS).toFixed(1)} s to spare.` : "This run should have cleared, but it didn't.";
     add('Watch again', () => start(r.stage, 'replay', r.replay), true);
     add('All stages', toList);
     return;

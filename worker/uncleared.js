@@ -38,6 +38,7 @@ export class StageLab extends DurableObject {
       first INTEGER, cleared INTEGER, floor INTEGER, floors INTEGER, reason TEXT, ticks INTEGER, at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS attempts_player ON attempts (player, at)`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS attempts_stage ON attempts (stage, at)');
   }
 
   meta(k, d) { const r = this.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r ? JSON.parse(r.v) : d; }
@@ -98,7 +99,8 @@ export class StageLab extends DurableObject {
         WHERE s.status = 'cleared' ORDER BY s.cleared_at DESC LIMIT 20`).toArray()
         .map((r) => ({ id: r.id, gen: r.gen, attempts: r.attempts, clears: r.clears, try: r.try, by: r.num ? 'Player #' + r.num : null, at: r.cleared_at }));
       // クリア率 = クリア数 ÷ 挑戦回数（同じ人の何度もの挑戦も数える。全ステージの合計）
-      const tot = this.sql.exec('SELECT COUNT(*) n, COALESCE(SUM(cleared), 0) c FROM attempts').toArray()[0];
+      // stages の attempts / clears は全部の挑戦を数えている（一覧から外れたあとも）ので、attempts 表を読まずに足し合わせる
+      const tot = this.sql.exec('SELECT COALESCE(SUM(attempts), 0) n, COALESCE(SUM(clears), 0) c FROM stages').toArray()[0];
       return json({ me: { name: 'Player #' + p.num }, mode: this.modeFor(p, url.searchParams.get('onetry')), stages: this.active().map((s) => this.view(s, tried)), hall,
         totals: { attempts: tot.n, clears: tot.c } });
     }
