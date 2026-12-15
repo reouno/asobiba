@@ -22,7 +22,7 @@ function run(perDay, seed = 1) {
     return Math.min(1, Math.max(0, 0.5 + ((s - 2) / 0.577) * 0.18));
   });
   let active = refill([], cfg, rand, newId, 0);
-  let total = 0, lastAt = 0, lastTotal = 0, steps = 0;
+  let total = 0, lastAt = 0, lastTotal = 0, steps = 0, made = 0, makeMs = 0;
   const seen = new Set(), rows = [];
   for (let d = 0; d < days; d++) {
     let first = 0, firstWins = 0, wins = 0;
@@ -37,14 +37,21 @@ function run(perDay, seed = 1) {
       total++;
       if (addAttempt(st, res.cleared, p, now)) {
         active = active.filter((s) => s.status === 'active');
-        active = active.concat(refill(active, cfg, rand, newId, now));
+        const t1 = performance.now();
+        const more = refill(active, cfg, rand, newId, now);
+        makeMs += performance.now() - t1; made += more.length;
+        active = active.concat(more);
       }
       if (due(cfg, total, lastAt, lastTotal, now)) {
-        active = step(active, cfg, rand, newId, now).active;
+        const t1 = performance.now();
+        const out = step(active, cfg, rand, newId, now);
+        makeMs += performance.now() - t1; made += out.created.length;
+        active = out.active;
         lastAt = now; lastTotal = total; steps++;
       }
     }
     const gens = active.map((s) => s.gen);
+    rows.made = made; rows.makeMs = makeMs;
     rows.push({ day: d + 1, firstRate: first ? firstWins / first : 0, clearRate: wins / perDay, maxGen: Math.max(...gens), meanGen: gens.reduce((a, b) => a + b, 0) / gens.length, steps });
   }
   return rows;
@@ -57,4 +64,5 @@ for (const perDay of rates.length ? rates : [50, 200, 1000]) {
   console.log('日\t初挑戦のクリア率\t全体のクリア率\t最大の世代\t平均の世代');
   for (const r of rows) if (r.day === 1 || r.day % 7 === 0 || r.day === 14 || r.day === days)
     console.log(`${r.day}\t${(r.firstRate * 100).toFixed(0)}%\t\t${(r.clearRate * 100).toFixed(0)}%\t\t${r.maxGen}\t\t${r.meanGen.toFixed(1)}`);
+  console.log(`新しく作ったステージ: ${rows.made} 個（1日あたり ${(rows.made / days).toFixed(0)} 個）/ 作るのにかかった計算: 1日あたり ${(rows.makeMs / days / 1000).toFixed(1)} 秒、1個あたり ${(rows.makeMs / Math.max(1, rows.made)).toFixed(0)} ms`);
 }

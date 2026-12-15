@@ -8,7 +8,7 @@
  *   GET  /api/uncleared/stats  試験の数字（人を特定するものは返さない）
  */
 import { DurableObject } from 'cloudflare:workers';
-import { decode, simulate, pack, unpack } from '../games/uncleared/sim.js';
+import { decode, simulate, solve, pack, unpack } from '../games/uncleared/sim.js';
 import { CONFIG, addAttempt, due, step, refill, nextFor } from '../games/uncleared/evolve.js';
 
 // 1回きり（同じステージには1人1回）。'off' | 'on' | 'split'（人で半々に分ける）。
@@ -72,7 +72,15 @@ export class StageLab extends DurableObject {
   modeFor(p, q) { return q === 'on' || q === 'off' ? q : p.mode; }
   tried(num) { return new Set(this.sql.exec('SELECT DISTINCT stage FROM attempts WHERE player = ?', num).toArray().map((r) => r.stage)); }
   view(s, tried) {
-    return { id: s.id, gen: s.gen, parent: s.parent, genes: pack(s.genes), attempts: s.attempts, floors: decode(s.genes).floors, tried: tried.has(s.id) };
+    return { id: s.id, gen: s.gen, parent: s.parent, genes: pack(s.genes), attempts: s.attempts, clears: s.clears, floors: decode(s.genes).floors, tried: tried.has(s.id) };
+  }
+
+  /** AI のクリアの手順。作ったときに保存した手順を、念のためもう一度動かして確かめる。古いステージには保存がないので解き直す */
+  aiTaps(s) {
+    const st = decode(s.genes);
+    if (Array.isArray(s.bot && s.bot.taps) && simulate(st, s.bot.taps).cleared) return s.bot.taps;
+    const sol = solve(st);
+    return sol.cleared ? sol.taps : null;
   }
 
   async fetch(request) {
@@ -83,10 +91,16 @@ export class StageLab extends DurableObject {
       this.ensurePool(now);
       const p = this.player(id, now), tried = this.tried(p.num);
       this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
-      const hall = this.sql.exec(`SELECT s.id, s.gen, s.attempts, s.cleared_at, pl.num FROM stages s LEFT JOIN players pl ON pl.num = s.cleared_by
+      // try = 最初のクリアが何回目の挑戦だったか（そのあとの挑戦は数えない）
+      const hall = this.sql.exec(`SELECT s.id, s.gen, s.attempts, s.clears, s.cleared_at, pl.num,
+          (SELECT COUNT(*) FROM attempts a WHERE a.stage = s.id AND a.at <= s.cleared_at) try
+        FROM stages s LEFT JOIN players pl ON pl.num = s.cleared_by
         WHERE s.status = 'cleared' ORDER BY s.cleared_at DESC LIMIT 20`).toArray()
-        .map((r) => ({ id: r.id, gen: r.gen, attempts: r.attempts, by: r.num ? 'Player #' + r.num : null, at: r.cleared_at }));
-      return json({ me: { name: 'Player #' + p.num }, mode: this.modeFor(p, url.searchParams.get('onetry')), stages: this.active().map((s) => this.view(s, tried)), hall });
+        .map((r) => ({ id: r.id, gen: r.gen, attempts: r.attempts, clears: r.clears, try: r.try, by: r.num ? 'Player #' + r.num : null, at: r.cleared_at }));
+      // クリア率 = クリア数 ÷ 挑戦回数（同じ人の何度もの挑戦も数える。全ステージの合計）
+      const tot = this.sql.exec('SELECT COUNT(*) n, COALESCE(SUM(cleared), 0) c FROM attempts').toArray()[0];
+      return json({ me: { name: 'Player #' + p.num }, mode: this.modeFor(p, url.searchParams.get('onetry')), stages: this.active().map((s) => this.view(s, tried)), hall,
+        totals: { attempts: tot.n, clears: tot.c } });
     }
     if (request.method === 'POST' && url.pathname === '/attempt') {
       let b; try { b = await request.json(); } catch (e) { return json({ error: 'bad body' }, 400); }
@@ -140,6 +154,20 @@ export class StageLab extends DurableObject {
       return json({ result: res, firstClear, name: 'Player #' + p.num, stage: { id: s.id, attempts: now_s.attempts, status: now_s.status },
         next: nx ? this.view(nx, triedNow) : null, canAgain: mode === 'off' });
     }
+    if (request.method === 'GET' && url.pathname === '/replay') {
+      // AI のクリアの記録（押した時刻の並び）。人がクリアしたステージ（一覧から外れたもの）か、自分がクリアしたステージだけ見せる
+      const id = url.searchParams.get('player') || '', sid = Number(url.searchParams.get('stage'));
+      if (!ID.test(id) || !Number.isInteger(sid)) return json({ error: 'bad query' }, 400);
+      const r = this.sql.exec('SELECT * FROM stages WHERE id = ?', sid).toArray()[0];
+      if (!r) return json({ error: 'no stage' }, 404);
+      const s = this.row(r);
+      const p = this.sql.exec('SELECT num FROM players WHERE id = ?', id).toArray()[0];
+      const mine = p && this.sql.exec('SELECT 1 FROM attempts WHERE stage = ? AND player = ? AND cleared = 1 LIMIT 1', sid, p.num).toArray().length > 0;
+      if (s.status !== 'cleared' && !mine) return json({ error: 'locked' }, 403);
+      const taps = this.aiTaps(s);
+      if (!taps) return json({ error: 'no replay' }, 404);
+      return json({ stage: this.view(s, new Set()), taps });
+    }
     if (request.method === 'GET' && url.pathname === '/stats') return json(this.stats(now));
     return json({ error: 'not found' }, 404);
   }
@@ -159,8 +187,15 @@ export class StageLab extends DurableObject {
     const byDay = this.sql.exec(`SELECT CAST(at / 86400000 AS INTEGER) day, COUNT(*) n, SUM(first) firsts, SUM(CASE WHEN first = 1 AND cleared = 1 THEN 1 ELSE 0 END) firstClears
       FROM attempts GROUP BY day ORDER BY day DESC LIMIT 30`).toArray()
       .map((r) => ({ day: new Date(r.day * 86400000).toISOString().slice(0, 10), attempts: r.n, firstTryClearRate: r.firsts ? r.firstClears / r.firsts : null }));
+    // 一覧にあるステージを、AI の手順で今もう一度動かしてクリアできるか確かめる
+    const act = this.active();
+    const aiCleared = act.filter((s) => this.aiTaps(s)).length;
+    const tot = one('SELECT COUNT(*) n, COALESCE(SUM(cleared), 0) c FROM attempts');
     return {
-      total: one('SELECT COUNT(*) n FROM attempts').n, players: one('SELECT COUNT(*) n FROM players').n,
+      aiCheck: { active: act.length, aiCleared },
+      clearRate: tot.n ? tot.c / tot.n : null, clears: tot.c,
+      stagesMade: one('SELECT COUNT(*) n FROM stages').n,
+      total: tot.n, players: one('SELECT COUNT(*) n FROM players').n,
       cleared: one("SELECT COUNT(*) n FROM stages WHERE status = 'cleared'").n, steps: this.meta('steps', 0),
       maxGen: gen.maxGen, meanGen: gen.meanGen, config: { ...CONFIG, ONE_TRY },
       firstPlayersWhoPlayedAgain: newbies.n ? newbies.again / newbies.n : null, firstPlayers: newbies.n,

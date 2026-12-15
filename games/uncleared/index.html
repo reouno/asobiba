@@ -24,7 +24,9 @@
   .row small { display: block; color: var(--sub); font-size: 14px; }
   .chip { flex: none; font-size: 14px; color: var(--accent); }
   .hall { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-  .hall li { color: var(--sub); font-size: 14px; }
+  .hall li { color: var(--sub); font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .hall .btn { min-height: 44px; font-size: 14px; padding: 0 12px; flex: none; }
+  .rate { color: var(--fg); font-size: 15px; margin: 0 0 16px; }
   .note { color: var(--sub); font-size: 14px; }
   .err { color: var(--bad); }
   .btn { min-height: 48px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
@@ -54,10 +56,12 @@
   <p class="lead" id="lead">Every stage here has been cleared by AI. No human has cleared any of them yet.</p>
   <p class="lead" id="rule">A stage that nobody clears has children, and they change a little each time.</p>
   <p class="me" id="me"></p>
+  <p class="rate" id="rate" hidden></p>
   <p class="err" id="err" hidden></p>
   <div class="rows" id="stages"></div>
   <div id="hallBox" hidden>
     <h2>Cleared by a human</h2>
+    <p class="note">Once a human clears a stage, anyone can watch how the AI cleared it.</p>
     <ul class="hall" id="hall"></ul>
   </div>
   <div id="reviewBox" hidden>
@@ -165,17 +169,27 @@ function renderList() {
     box.append(b);
   }
   if (!data.stages.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'No stages right now. Check back soon.'; box.append(p); }
+  const tot = !REVIEW && data.totals;
+  $('rate').hidden = !tot || !tot.attempts;
+  if (tot && tot.attempts) $('rate').textContent = `Human clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} clears in ${tot.attempts} tries)`;
   $('hallBox').hidden = REVIEW || !data.hall.length;
   const hall = $('hall'); hall.textContent = '';
   for (const h of data.hall) {
     const li = document.createElement('li');
-    li.textContent = `Stage #${h.id} · Gen ${h.gen} · ${h.by || 'Someone'} · after ${h.attempts} tries`;
+    const txt = document.createElement('span');
+    txt.textContent = `Stage #${h.id} · ${h.by || 'Someone'} · cleared on try ${h.try || h.attempts}`;
+    const w = document.createElement('button');
+    w.className = 'btn'; w.textContent = 'Watch the AI';
+    w.addEventListener('click', () => watch(h.id));
+    li.append(txt, w);
     hall.append(li);
   }
   $('reviewBox').hidden = !REVIEW;
   if (REVIEW) $('tagOut').value = data.stages.map((s) => `Review ${s.id}: ${tags[s.id] || '-'}`).join('\n');
 }
 const TAG = { playable: 'Playable', unfair: 'Unfair', boring: 'Boring' };
+// 小さい率も 0% に丸めない（1回目でクリア = 100%、3回目 = 33.3%）
+function pct(x) { const v = Math.round(x * 1000) / 10; return (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1)) + '%'; }
 $('copy').addEventListener('click', () => { $('tagOut').select(); try { navigator.clipboard.writeText($('tagOut').value); } catch (e) { document.execCommand('copy'); } });
 
 // ---- プレイ ----
@@ -193,16 +207,32 @@ let cur = null; // 今のステージ（一覧の1行）
 let st = null, run = null, raf = 0;
 const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
 
-function start(stage, via) {
+function start(stage, via, replay) {
   const genes = unpack(stage.genes);
   if (!genes) return;
-  cur = stage; st = decode(genes);
-  run = { state: 'ready', tick: 0, wait: 40, f: 0, dx: 0, taps: [], jump: null, fall: null, end: null, via, cam: 0, acc: 0, last: performance.now(), sent: false };
+  if (!replay) cur = stage;
+  st = decode(genes);
+  run = { state: 'ready', tick: 0, wait: 40, f: 0, dx: 0, taps: [], jump: null, fall: null, end: null, via, cam: 0, acc: 0, last: performance.now(), sent: false,
+    replay: replay || null, ri: 0, stage };
   $('list').hidden = true; $('play').hidden = false; $('result').hidden = true;
   cv.focus();
   FX.unlock();
   try { Portal.started(); } catch (e) {}
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+// AI のクリアを見る（サーバーが見せてよいと言ったときだけ）
+async function watch(id, back) {
+  let rep = null;
+  try {
+    const r = await fetch(`${API}/replay?player=${ME}&stage=${id}`, { cache: 'no-store' });
+    rep = r.ok ? await r.json() : null;
+  } catch (e) {}
+  if (!rep) {
+    const msg = "Couldn't load the AI's run. Try again in a moment.";
+    if (back) $('r-text').textContent = msg; else { $('err').textContent = msg; $('err').hidden = false; }
+    return;
+  }
+  start(rep.stage, 'replay', rep.taps);
 }
 function toList() { cancelAnimationFrame(raf); run = null; $('play').hidden = true; $('list').hidden = false; load(); }
 $('back').addEventListener('click', (e) => { e.stopPropagation(); toList(); });
@@ -210,8 +240,8 @@ $('mute').addEventListener('click', (e) => { e.stopPropagation(); setMute(FX.tog
 function setMute(m) { $('mute').textContent = m ? '🔇' : '🔊'; }
 setMute(FX.isMuted());
 
-function tap() {
-  if (!run || run.state !== 'stand') return;
+function tap(auto) {
+  if (!run || run.state !== 'stand' || (run.replay && !auto)) return;
   const t = run.tick;
   const r = tryJump(st, run.f, run.dx, t);
   run.taps.push(t);
@@ -233,6 +263,7 @@ function stepTick() {
   const r = run;
   if (r.state === 'ready') { if (--r.wait <= 0) r.state = 'stand'; return; }
   if (r.state === 'stand') {
+    if (r.replay && r.replay[r.ri] === r.tick) { r.ri++; tap(true); return; }
     if (r.tick >= st.limit) { die('time'); return; }
     r.tick++;
     return;
@@ -245,7 +276,7 @@ function stepTick() {
       if (!j.r.ok) { die('miss'); return; }
       r.f++; r.dx = j.r.dx; r.jump = null;
       if (r.f === st.floors && r.tick > st.limit) { die('time'); return; }
-      if (r.f === st.floors) { r.state = 'won'; r.endWait = 50; FX.win(); finish(); return; }
+      if (r.f === st.floors) { r.state = 'won'; r.endTick = r.tick; r.endWait = 50; FX.win(); finish(); return; }
       r.state = 'stand';
       FX.coin();
     }
@@ -279,6 +310,7 @@ function where() {
 // ---- 送る ----
 async function finish() {
   const r = run;
+  if (r.replay) { r.reply = { replay: true }; return; }
   if (REVIEW) { r.reply = { result: { cleared: r.state === 'won', floor: r.f }, canAgain: true, next: nextReview(), firstClear: false }; return; }
   try {
     const res = await fetch(`${API}/attempt`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -304,6 +336,14 @@ function showResult() {
   const of = `floor ${r.f + 1} of ${st.floors}`;
   const acts = $('r-acts'); acts.textContent = '';
   const add = (label, fn, primary) => { const b = document.createElement('button'); b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = label; b.addEventListener('click', fn); acts.append(b); return b; };
+  if (rep.replay) {
+    $('r-tags').hidden = true;
+    $('r-title').textContent = won ? 'The AI cleared it' : 'The AI missed';
+    $('r-text').textContent = won ? `${r.taps.length} jumps, ${(Math.max(0, st.limit - r.endTick) / TPS).toFixed(1)} s to spare.` : 'This run should have cleared. Please tell us.';
+    add('Watch again', () => start(r.stage, 'replay', r.replay), true);
+    add('All stages', toList);
+    return;
+  }
   if (rep.error) {
     $('r-title').textContent = won ? 'Cleared!' : 'Out';
     $('r-text').textContent = rep.error === 409 ? 'You already tried this stage. One try per stage.'
@@ -326,6 +366,7 @@ function showResult() {
   if (REVIEW) for (const b of $('r-tags').querySelectorAll('button')) b.classList.toggle('sel', tags[cur.id] === b.dataset.tag);
   const again = !won && rep.canAgain && (REVIEW || rep.stage.status === 'active');
   if (again) add('Try again', () => start(cur, 'again'), true);
+  if (won && !REVIEW) add('Watch the AI', () => watch(cur.id, true));
   if (rep.next) add('Next stage', () => start(rep.next, 'next'), !again);
   add('All stages', toList, !again && !rep.next);
 }
@@ -399,7 +440,10 @@ function draw() {
   const left = Math.max(0, st.limit - (r.state === 'ready' ? 0 : t)) / TPS;
   g.font = FONT(16, 500); g.fillStyle = left < 5 ? '#f87171' : '#b6bec8';
   g.fillText(`${left.toFixed(1)} s left`, W / 2, 46);
-  if (r.state === 'ready' || (r.f === 0 && r.state === 'stand' && t < 150)) {
+  if (r.replay) {
+    g.fillStyle = '#fde047'; g.font = FONT(17);
+    g.fillText('AI replay', W / 2, H - 70);
+  } else if (r.state === 'ready' || (r.f === 0 && r.state === 'stand' && t < 150)) {
     g.fillStyle = '#f4f6f8'; g.font = FONT(17);
     g.fillText('Tap to jump to the platform above.', W / 2, H - 70);
   }

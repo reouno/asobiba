@@ -39,7 +39,7 @@ function make(src, partner, rand, newId, now) {
   return {
     id: newId(), gen: c ? src.gen + 1 : 0, parent: c ? src.id : null, genes: f.genes,
     status: 'active', attempts: 0, clears: 0, createdAt: now, clearedBy: null, clearedAt: null,
-    bot: { narrowest: f.check.best.narrowest, casual: f.check.casual },
+    bot: { narrowest: f.check.best.narrowest, casual: f.check.casual, taps: f.check.best.taps },
   };
 }
 
