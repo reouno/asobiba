@@ -1,14 +1,14 @@
 ---
 title: Uncleared
-description: A one-button climbing game where only the stages nobody has cleared get to make new stages. Clear one first and it keeps your name.
-logline: Only the stages nobody has cleared make new ones. Be the first to clear one.
+description: A one-button climbing game where a bot has already cleared every level. Every level is timed, and the bot's time is the one to beat.
+logline: A bot has cleared every level. Beat its time.
 category: action
 tags: [Action, One Button]
 devices: [mobile, pc]
 color: "#0369a1"
 orientation: portrait
-controls: Tap / Space, Enter or Up arrow
-score: { label: Floors, unit: floors, better: higher, decimals: 0 }
+controls: Tap or hold / Space, Enter or Up arrow
+score: { label: Time, unit: s, better: lower, decimals: 2 }
 publishedAt: 2026-12-14
 weight: 8
 hidden: true
@@ -16,13 +16,20 @@ hidden: true
 
 ## How to play
 
-Tap to jump to the platform above. Platforms slide back and forth, some floors have wind, and some have saws. Reach the top floor before time runs out.
+Tap to jump to the platform above. Hold to jump two floors at once. Platforms slide back and forth, and the one above you gets wider the longer you wait. Reach the top floor as fast as you can.
 
-## How stages change
+Each level is timed. A bot has cleared every level, and its time is shown next to yours while you play, along with a faint copy of its run and of your own best run. Waiting has a limit, though: each level ends if you take too long, and a countdown shows in the last 10 seconds.
 
-Every stage was made by a program and checked by a bot before it went up. When a stage has been tried many times and nobody has cleared it, it makes three new stages from its own settings. A stage that someone clears leaves the list and keeps the name of the first person who cleared it.
+## Full run
+
+The full run is levels 1 to 20 in a row. If you fall, the level starts over and the clock keeps running. Each level shows how far ahead of or behind the bot and your own best run you are.
+
+## What changes as you go
+
+New things come in every few levels: wind, saws, platforms that fall if you stand on them too long, wind that changes direction, and platforms that come and go.
 
 ## Tips
 
-- Wait for the platform to come to you. A late jump is often better than an early one.
-- Watch where the saw is heading, not where it is.
+- An early jump saves time but lands on a smaller platform. Wait when you need to.
+- A two-floor jump saves a lot of time, but its landing spot is smaller still. Pick where to use it.
+- Watch the bot's run to see where it jumps early.

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Uncleared</title>
 <style>
-  :root { --bg: #0f1216; --fg: #f4f6f8; --sub: #b6bec8; --line: #2a313a; --card: #181d24; --accent: #38bdf8; --bad: #f87171; }
+  :root { --bg: #0f1216; --fg: #f4f6f8; --sub: #b6bec8; --line: #2a313a; --card: #181d24; --accent: #38bdf8; --bad: #f87171; --bot: #fde047; --good: #4ade80; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
   button { font: inherit; color: inherit; cursor: pointer; }
@@ -14,8 +14,9 @@
   #list { padding: 20px 16px 40px; max-width: 520px; margin: 0 auto; box-sizing: border-box; position: relative; }
   h1 { font-size: 28px; margin: 0 0 6px; }
   h2 { font-size: 18px; margin: 28px 0 8px; }
-  .lead { color: var(--sub); margin: 0 0 6px; }
-  .me { color: var(--sub); font-size: 14px; margin: 0 0 16px; }
+  .lead { color: var(--fg); margin: 0 0 6px; }
+  .sub { color: var(--sub); margin: 0 0 6px; }
+  .me { color: var(--sub); font-size: 14px; margin: 0 0 8px; }
   .rows { display: grid; gap: 8px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; text-align: left;
     background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
@@ -23,10 +24,12 @@
   .row b { display: block; font-size: 17px; }
   .row small { display: block; color: var(--sub); font-size: 14px; }
   .chip { flex: none; font-size: 14px; color: var(--accent); }
-  .hall { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-  .hall li { color: var(--sub); font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .hall .btn { min-height: 44px; padding: 0 12px; flex: none; }
-  .rate { color: var(--fg); font-size: 15px; margin: 0 0 16px; }
+  .row:disabled .chip { color: var(--sub); }
+  .runbox { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .runbox p { margin: 0 0 8px; }
+  .times { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 12px; font-size: 15px; }
+  .times dt { color: var(--sub); }
+  .times dd { margin: 0; font-variant-numeric: tabular-nums; }
   .note { color: var(--sub); font-size: 14px; }
   .err { color: var(--bad); }
   .btn { min-height: 48px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
@@ -38,54 +41,46 @@
   #mute { right: 8px; }
   #result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8,10,13,.82); padding: 16px; }
   .panel { width: min(100%, 420px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; box-sizing: border-box; }
-  .panel h2 { margin: 0 0 6px; font-size: 22px; }
-  .panel p { margin: 0 0 10px; }
-  .bar { display: flex; gap: 3px; margin: 12px 0 14px; }
-  .bar i { flex: 1; height: 10px; border-radius: 2px; background: var(--line); }
-  .bar i.on { background: var(--accent); }
-  .bar i.fail { background: var(--bad); }
-  .acts { display: grid; gap: 8px; }
-  .tags { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
-  .tags .btn.sel { border-color: var(--accent); color: var(--accent); }
-  textarea { width: 100%; box-sizing: border-box; min-height: 120px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; font: 14px/1.4 ui-monospace, monospace; }
+  .panel h2 { margin: 0 0 10px; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .panel p { margin: 0 0 6px; }
+  .panel .times { margin-top: 6px; }
+  .good { color: var(--good); }
+  .acts { display: grid; gap: 8px; margin-top: 14px; }
+  #hint { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); width: min(calc(100% - 32px), 340px); margin: 0; padding: 8px 12px; box-sizing: border-box;
+    background: rgba(15,18,22,.85); border-radius: 8px; text-align: center; font-weight: 600; pointer-events: none; }
 </style>
 </head>
 <body>
 <section id="list" class="screen">
   <h1>Uncleared</h1>
-  <p class="lead" id="lead">Every stage here has been cleared by AI. No human has cleared any of them yet.</p>
-  <p class="lead" id="rule">A stage that nobody clears has children, and they change a little each time.</p>
+  <p class="lead" id="lead"></p>
+  <p class="sub">Every level is timed. The bot's time is the one to beat.</p>
   <p class="me" id="me"></p>
-  <p class="rate" id="rate" hidden></p>
   <p class="err" id="err" hidden></p>
-  <div class="rows" id="stages"></div>
-  <div id="hallBox" hidden>
-    <h2>Cleared by a human</h2>
-    <p class="note">Once a human clears a stage, anyone can watch how the AI cleared it.</p>
-    <ul class="hall" id="hall"></ul>
-  </div>
-  <div id="reviewBox" hidden>
-    <h2>Your tags</h2>
-    <p class="note">Tag each stage after you play it. Copy the list when you're done.</p>
-    <textarea id="tagOut" readonly aria-label="Tags"></textarea>
-    <p><button class="btn" id="copy">Copy tags</button></p>
+  <div id="body" hidden>
+    <h2>Full run</h2>
+    <div class="runbox">
+      <p class="note">Levels 1 to 20 in a row. The clock keeps running when you fall.</p>
+      <dl class="times" id="runTimes"></dl>
+      <button class="btn primary" id="runGo">Start full run</button>
+    </div>
+    <h2>Levels</h2>
+    <div class="rows" id="levels"></div>
+    <p class="note" id="more"></p>
+    <p class="note" id="rate" hidden></p>
   </div>
 </section>
 
 <section id="play" class="screen" hidden>
   <canvas id="c" tabindex="0" aria-label="Uncleared game"></canvas>
-  <button id="back" aria-label="Back to all stages">←</button>
+  <button id="back" aria-label="Back to all levels">←</button>
   <button id="mute" aria-label="Sound on/off (M)">🔊</button>
+  <p id="hint" hidden></p>
   <div id="result" hidden aria-live="polite">
     <div class="panel">
       <h2 id="r-title"></h2>
-      <div class="bar" id="r-bar"></div>
       <p id="r-text"></p>
-      <div class="tags" id="r-tags" hidden>
-        <button class="btn" data-tag="playable">Playable</button>
-        <button class="btn" data-tag="unfair">Unfair</button>
-        <button class="btn" data-tag="boring">Boring</button>
-      </div>
+      <dl class="times" id="r-times"></dl>
       <div class="acts" id="r-acts"></div>
     </div>
   </div>
@@ -95,19 +90,17 @@
 <script src="../_shared/fx.js"></script>
 <script type="module">
 /*
- * Uncleared（ステージ進化案の試作。一覧に出さない隠しページ）。
- * 中身は sim.js、世代交代はサーバー（worker/uncleared.js）。この画面は一覧・プレイ・結果の3つだけ。
- * ?review=1 で、自動生成した試遊用 20 個（review.json）を順に遊び、「遊べる / 理不尽 / 退屈」を付けられる（サーバーには送らない）。
- * ?onetry=on / off で 1回きりを切り替える（確認用）。
+ * Uncleared（AI が先にクリアしたレベルを、人がタイムで追う試作。一覧に出さない隠しページ）。
+ * 中身は sim.js、レベルと AI の手順は levels.json、記録はサーバー（worker/uncleared.js）。
+ * 画面は一覧・プレイ・結果の3つ。1レベルずつ遊ぶか、通しの部門（レベル 1〜20 を続けて）を遊ぶ。
+ * プレイ中は、AI と自分の最速の動きを半透明のゴーストで重ねる。
  * 単体で開く前提のページなので、結果はゲームの中で出す（ポータルには埋め込まない）。
  */
-import { W, GAP, PR, TPS, decode, platX, sawX, posOn, tryJump, jumpLift, unpack } from './sim.js';
+import { W, GAP, PR, TPS, J1, J2, HOLD, RESPAWN, RUN_LEVELS, INTRO, level, platX, sawX, posOn, windAt, solidAt, landWidth,
+  tryJump, jumpX, kindAt, deadline, trace, tracePos } from './sim.js';
 
 const H = 640;
 const $ = (id) => document.getElementById(id);
-const q = new URLSearchParams(location.search);
-const REVIEW = q.get('review') === '1';
-const ONETRY = q.get('onetry') === 'on' || q.get('onetry') === 'off' ? q.get('onetry') : null;
 const API = '/api/uncleared';
 
 // ---- 自分の番号（端末に覚える。名前はサーバーが付ける） ----
@@ -123,22 +116,29 @@ function playerId() {
 }
 const ME = playerId();
 
-// ---- 一覧 ----
-let data = null; // { me, mode, stages, hall }
-let review = null, tags = {};
-try { tags = JSON.parse(localStorage.getItem('uncleared:review') || '{}'); } catch (e) {}
+/** tick → 「8.42」「1:05.30」 */
+function fmt(ticks, unit) {
+  const cs = Math.round((ticks / TPS) * 100), s = Math.floor(cs / 100), c = String(cs % 100).padStart(2, '0');
+  if (s < 60) return `${s}.${c}${unit ? ' s' : ''}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${c}${unit ? ' s' : ''}`;
+}
+/** 差。「-0.41」「+1.20」 */
+function diff(ticks) { return (ticks < 0 ? '-' : '+') + fmt(Math.abs(ticks)); }
+
+// ---- レベルと記録 ----
+let LV = null;   // levels.json
+let data = null; // /list の返事
+const ghostMine = new Map(); // レベル → 自分の最速の手順
+const stCache = new Map();
+function stOf(n) { if (!stCache.has(n)) stCache.set(n, level(n, LV.levels[n - 1].v)); return stCache.get(n); }
 
 async function load() {
   $('err').hidden = true;
   try {
-    if (REVIEW) {
-      if (!review) review = await (await fetch('review.json', { cache: 'no-store' })).json();
-      data = { me: null, mode: 'off', hall: [], stages: review.stages.map((s) => ({ id: s.n, gen: 0, parent: null, genes: s.genes, floors: s.floors, attempts: 0, tried: false })) };
-    } else {
-      const r = await fetch(`${API}/list?player=${ME}${ONETRY ? '&onetry=' + ONETRY : ''}`, { cache: 'no-store' });
-      if (!r.ok) throw new Error(r.status);
-      data = await r.json();
-    }
+    if (!LV) LV = await (await fetch('levels.json')).json();
+    const r = await fetch(`${API}/list?player=${ME}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
   } catch (e) {
     $('err').textContent = "Can't reach the server. Try again in a moment.";
     $('err').hidden = false;
@@ -148,51 +148,46 @@ async function load() {
 }
 
 function renderList() {
-  $('me').textContent = REVIEW ? 'Review set: 20 stages made by the generator.' : data.me.name + (data.mode === 'on' ? ' · One try per stage' : '');
-  if (REVIEW) { $('lead').textContent = 'Play each stage and tag it.'; $('rule').hidden = true; }
-  const box = $('stages'); box.textContent = '';
-  for (const s of data.stages) {
+  const h = data.human;
+  $('lead').textContent = h ? `A bot has cleared ${data.ai.levels} levels. The furthest any human has got is level ${h.level} (${h.by}).`
+    : `A bot has cleared ${data.ai.levels} levels. No human has cleared level 1 yet.`;
+  $('me').textContent = `You are ${data.me.name}.`;
+  $('body').hidden = false;
+  const rt = $('runTimes'); rt.textContent = '';
+  const add = (box, k, v, cls) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls; box.append(dt, dd); };
+  add(rt, 'Bot', fmt(data.run.ai));
+  add(rt, 'Human record', data.run.best ? `${fmt(data.run.best.ticks)} (${data.run.best.by})` : 'None yet');
+  add(rt, 'You', data.run.mine ? fmt(data.run.mine.ticks) : 'Not finished yet');
+  const box = $('levels'); box.textContent = '';
+  for (const l of data.levels) {
     const b = document.createElement('button');
     b.className = 'row';
     const left = document.createElement('span');
     const name = document.createElement('b');
-    name.textContent = REVIEW ? `Review ${s.id}` : `Stage #${s.id}`;
+    name.textContent = `Level ${l.n}`;
     const sub = document.createElement('small');
-    sub.textContent = REVIEW ? `${s.floors} floors` : `Gen ${s.gen} · ${s.floors} floors · ${s.attempts} tries`;
+    // 1つずつ別の要素にして、日本語に差し替えやすくする
+    [`Bot ${fmt(l.ai, true)}`, l.best ? `Record ${fmt(l.best.ticks, true)}` : 'No human clear yet', l.mine != null ? `You ${fmt(l.mine, true)}` : ''].filter(Boolean)
+      .forEach((x, i) => { if (i) sub.append(' · '); const sp = document.createElement('span'); sp.textContent = x; sub.append(sp); });
     left.append(name, sub);
     const chip = document.createElement('span');
     chip.className = 'chip';
-    chip.textContent = REVIEW ? (tags[s.id] ? TAG[tags[s.id]] : '') : s.tried ? 'Tried' : 'AI cleared';
+    chip.textContent = l.open ? 'Play' : 'Locked';
     b.append(left, chip);
-    if (!REVIEW && data.mode === 'on' && s.tried) b.disabled = true;
-    b.addEventListener('click', () => start(s, 'list'));
+    b.disabled = !l.open;
+    b.addEventListener('click', () => startLevel(l.n));
     box.append(b);
   }
-  if (!data.stages.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'No stages right now. Check back soon.'; box.append(p); }
-  const tot = !REVIEW && data.totals;
+  $('more').textContent = `Clear a level to open the next one. The bot has cleared every level up to ${data.ai.levels}.`;
+  const tot = data.totals;
   $('rate').hidden = !tot || !tot.attempts;
   if (tot && tot.attempts) $('rate').textContent = `Human clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} of ${tot.attempts} tries cleared)`;
-  $('hallBox').hidden = REVIEW || !data.hall.length;
-  const hall = $('hall'); hall.textContent = '';
-  for (const h of data.hall) {
-    const li = document.createElement('li');
-    const txt = document.createElement('span');
-    txt.textContent = `Stage #${h.id} · ${h.by || 'Someone'} · cleared on try #${h.try || h.attempts} (all players)`;
-    const w = document.createElement('button');
-    w.className = 'btn'; w.textContent = 'Watch the AI';
-    w.addEventListener('click', () => watch(h.id));
-    li.append(txt, w);
-    hall.append(li);
-  }
-  $('reviewBox').hidden = !REVIEW;
-  if (REVIEW) $('tagOut').value = data.stages.map((s) => `Review ${s.id}: ${tags[s.id] || '-'}`).join('\n');
 }
-const TAG = { playable: 'Playable', unfair: 'Unfair', boring: 'Boring' };
-// 小さい率も 0% に丸めない（1回目でクリア = 100%、3回目 = 33.3%）
+// 小さい率も 0% に丸めない
 function pct(x) { const v = Math.round(x * 1000) / 10; return (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1)) + '%'; }
-$('copy').addEventListener('click', () => { $('tagOut').select(); try { navigator.clipboard.writeText($('tagOut').value); } catch (e) { document.execCommand('copy'); } });
+$('runGo').addEventListener('click', () => startRun());
 
-// ---- プレイ ----
+// ---- 画面の大きさ ----
 const cv = $('c'), g = cv.getContext('2d');
 let scale = 1, dpr = 1;
 function resize() {
@@ -203,178 +198,255 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-let cur = null; // 今のステージ（一覧の1行）
-let st = null, run = null, raf = 0;
-const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+// ---- プレイ ----
+// mode 'level' = 1レベルずつ、'run' = 通し。run は1回の挑戦（落ちたら作り直す）、full は通し全体
+let mode = 'level', run = null, full = null, raf = 0;
+// 押しているか。2段跳びは「跳んだときの押し」がそのまま続いているときだけ（離してすぐ押し直したのは数えない）
+let pressing = false, pid = 0;
+const HINTS = {
+  1: 'Tap to jump. The longer you wait, the wider the platform above gets.',
+  [INTRO.hold]: 'Hold to jump two floors at once. You land on a smaller platform.',
+  [INTRO.wind]: 'Wind pushes you sideways while you are in the air.',
+  [INTRO.saw]: "Don't touch the saws.",
+  [INTRO.crumble]: "Orange platforms fall if you stay on them too long.",
+  [INTRO.flip]: 'Some wind changes direction.',
+  [INTRO.blink]: 'Dotted platforms come and go. Land when they are solid.',
+};
 
-function start(stage, via, replay) {
-  const genes = unpack(stage.genes);
-  if (!genes) return;
-  if (!replay) cur = stage;
-  st = decode(genes);
-  run = { state: 'ready', tick: 0, wait: 40, f: 0, dx: 0, taps: [], jump: null, fall: null, end: null, via, cam: 0, acc: 0, last: performance.now(), sent: false,
-    replay: replay || null, ri: 0, stage };
+function show() {
   $('list').hidden = true; $('play').hidden = false; $('result').hidden = true;
   cv.focus();
   FX.unlock();
   try { Portal.started(); } catch (e) {}
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
-// AI のクリアを見る（サーバーが見せてよいと言ったときだけ）
-async function watch(id, back) {
-  let rep = null;
-  try {
-    const r = await fetch(`${API}/replay?player=${ME}&stage=${id}`, { cache: 'no-store' });
-    rep = r.ok ? await r.json() : null;
-  } catch (e) {}
-  if (!rep) {
-    const msg = "Couldn't load the AI's run. Try again in a moment.";
-    if (back) $('r-text').textContent = msg; else { $('err').textContent = msg; $('err').hidden = false; }
-    return;
-  }
-  start(rep.stage, 'replay', rep.taps);
+function startLevel(n) {
+  mode = 'level'; full = null;
+  begin(n, 36);
+  show();
 }
-function toList() { cancelAnimationFrame(raf); run = null; $('play').hidden = true; $('list').hidden = false; load(); }
+function startRun() {
+  mode = 'run';
+  full = { attempts: [], total: 0, splits: [], deaths: 0, msg: null };
+  fetch(`${API}/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: ME }) }).catch(() => {});
+  begin(1, 36);
+  show();
+}
+/** レベル n の挑戦を1回始める。ready は動き出すまでの tick */
+function begin(n, ready) {
+  const st = stOf(n);
+  run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], jump: null, fall: null,
+    cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [] };
+  pressing = false;
+  run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
+  addMine(run, n);
+  if (mode === 'run' && n < RUN_LEVELS) loadMine(n + 1);
+}
+async function loadMine(n) {
+  if (ghostMine.has(n)) return ghostMine.get(n);
+  try {
+    const r = await fetch(`${API}/ghost?player=${ME}&level=${n}`, { cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    if (j) ghostMine.set(n, j.mine);
+  } catch (e) {}
+  return ghostMine.get(n) || null;
+}
+async function addMine(r, n) {
+  const m = await loadMine(n);
+  if (m && run === r) r.ghosts.unshift({ segs: trace(r.st, m.taps), color: '244,246,248', label: 'Best' });
+}
+
+function toList() { cancelAnimationFrame(raf); run = null; full = null; hintEl.hidden = true; hintEl.dataset.s = ''; $('play').hidden = true; $('list').hidden = false; load(); }
 $('back').addEventListener('click', (e) => { e.stopPropagation(); toList(); });
 $('mute').addEventListener('click', (e) => { e.stopPropagation(); setMute(FX.toggleMute()); });
 function setMute(m) { $('mute').textContent = m ? '🔇' : '🔊'; }
 setMute(FX.isMuted());
 
-function tap(auto) {
-  if (!run || run.state !== 'stand' || (run.replay && !auto)) return;
-  const t = run.tick;
-  const r = tryJump(st, run.f, run.dx, t);
-  run.taps.push(t);
-  run.jump = { t0: t, x0: posOn(st, run.f, run.dx, t), r };
-  run.state = 'jump';
-  FX.blip(run.f * 2);
+// 押したら跳ぶ。HOLD tick のあいだ押したままなら2段（それまでの跳び方は同じなので、押した瞬間に跳べる）
+function press() {
+  pressing = true; pid++;
+  const r = run;
+  if (!r || r.state !== 'stand') return;
+  const t = r.tick;
+  const can2 = kindAt(r.st, r.f, 2) === 2;
+  r.jump = { t0: t, x0: posOn(r.st, r.f, r.dx, t), wait: t - r.arrive, r1: tryJump(r.st, r.f, r.dx, t, 1, r.arrive),
+    r2: can2 ? tryJump(r.st, r.f, r.dx, t, 2, r.arrive) : null, kind: can2 ? 0 : 1, pid };
+  r.state = 'jump';
+  FX.blip(r.f * 2);
 }
-$('play').addEventListener('pointerdown', (e) => { if (e.target.closest('button') || !$('result').hidden) return; e.preventDefault(); tap(); });
+function release() { pressing = false; }
+$('play').addEventListener('pointerdown', (e) => { if (e.target.closest('button') || !$('result').hidden) return; e.preventDefault(); press(); });
+addEventListener('pointerup', release);
+addEventListener('pointercancel', release);
+const JUMP_KEYS = [' ', 'Enter', 'ArrowUp'];
 addEventListener('keydown', (e) => {
   if (e.key === 'm' || e.key === 'M') { setMute(FX.toggleMute()); return; }
+  if (!JUMP_KEYS.includes(e.key)) return;
   if (!$('result').hidden) {
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); const p = document.querySelector('#r-acts .primary'); if (p) p.click(); }
+    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); const p = document.querySelector('#r-acts .primary'); if (p) p.click(); }
     return;
   }
-  if (!$('play').hidden && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp')) { e.preventDefault(); tap(); }
+  if ($('play').hidden) return;
+  e.preventDefault();
+  if (!e.repeat) press();
 });
+addEventListener('keyup', (e) => { if (JUMP_KEYS.includes(e.key)) release(); });
+addEventListener('blur', release);
 
 function stepTick() {
-  const r = run;
+  const r = run, st = r.st;
   if (r.state === 'ready') { if (--r.wait <= 0) r.state = 'stand'; return; }
   if (r.state === 'stand') {
-    if (r.replay && r.replay[r.ri] === r.tick) { r.ri++; tap(true); return; }
-    if (r.tick >= st.limit) { die('time'); return; }
+    const dl = deadline(st, r.f, r.arrive);
+    if (r.tick >= dl.t) { r.taps.push([dl.t + 1, 1]); die(dl.reason, dl.t); return; }
     r.tick++;
     return;
   }
   if (r.state === 'jump') {
     r.tick++;
     const j = r.jump, k = r.tick - j.t0;
-    if (!j.r.ok && j.r.reason === 'saw' && r.tick >= j.r.at) { die('saw'); return; }
-    if (k >= st.jump) {
-      if (!j.r.ok) { die('miss'); return; }
-      r.f++; r.dx = j.r.dx; r.jump = null;
-      if (r.f === st.floors && r.tick > st.limit) { die('time'); return; }
-      if (r.f === st.floors) { r.state = 'won'; r.endTick = r.tick; r.endWait = 50; FX.win(); finish(); return; }
+    if (!j.kind && k >= HOLD) { j.kind = pressing && pid === j.pid ? 2 : 1; if (j.kind === 2) FX.blip(r.f * 2 + 7); }
+    const res = j.kind === 2 ? j.r2 : j.r1; // 決まる前は1段と同じ動き
+    if (!res.ok && res.reason === 'saw' && r.tick >= res.at && (j.kind || res.at - j.t0 <= HOLD)) { r.taps.push([j.t0, j.kind || 1]); die('saw', res.at); return; }
+    if (j.kind && k >= (j.kind === 2 ? J2 : J1)) {
+      r.taps.push([j.t0, j.kind]);
+      if (!res.ok) { die('miss', res.at); return; }
+      r.f = res.f; r.dx = res.dx; r.arrive = r.tick; r.landW = res.w; r.jump = null;
+      // 時間切れのあとに最上階に着いてもクリアにしない（サーバーの simulate と同じ）
+      if (r.f === st.floors) { if (r.tick > st.limit) die('time', st.limit); else won(); return; }
       r.state = 'stand';
       FX.coin();
     }
     return;
   }
-  if (r.state === 'dead' || r.state === 'won') { r.tick++; r.fall && (r.fall.vy += 0.5, r.fall.y -= r.fall.vy); if (--r.endWait <= 0 && !r.shown) showResult(); }
+  // 落ちた・クリアしたあと
+  r.tick++;
+  if (r.fall) { r.fall.vy += 0.5; r.fall.y -= r.fall.vy; }
+  if (--r.endWait <= 0) after();
 }
 
-function die(reason) {
+// at: サーバーの simulate が返す tick と同じ値（通しの合計を合わせる）
+function die(reason, at = run.tick) {
   const r = run, p = where();
-  r.state = 'dead'; r.reason = reason; r.endWait = 55;
-  r.fall = { x: p.x, y: p.y, vy: reason === 'saw' ? -4 : 0 };
-  if (reason === 'time') r.taps.push(st.limit + 1);
+  r.state = 'dead'; r.reason = reason; r.endTick = at; r.endWait = mode === 'run' ? RESPAWN : 50;
+  r.fall = { x: p.x, y: p.y * GAP, vy: reason === 'saw' ? -4 : 0 };
+  r.jump = null;
   FX.ko();
-  finish();
+  if (mode === 'level') submitLevel();
+  else { full.attempts.push({ n: r.n, taps: r.taps }); full.total += r.endTick + RESPAWN; full.deaths++; }
+}
+function won() {
+  const r = run;
+  r.state = 'won'; r.endTick = r.tick; r.endWait = mode === 'run' && r.n < RUN_LEVELS ? 70 : 50;
+  FX.win();
+  if (mode === 'level') { submitLevel(); return; }
+  full.attempts.push({ n: r.n, taps: r.taps });
+  full.total += r.endTick;
+  full.splits.push(full.total);
+  // 区間タイム: 自分の通しの最速と AI の同じレベルまでの合計とくらべる
+  const i = r.n - 1, mine = data && data.run.mine && data.run.mine.splits[i];
+  const ai = LV.levels.slice(0, r.n).reduce((a, l) => a + l.ai.ticks, 0);
+  full.msg = { n: r.n, total: full.total, vsMine: mine != null ? full.total - mine : null, vsAi: full.total - ai };
+  if (r.n === RUN_LEVELS) submitRun();
+}
+// 落ちた・クリアしたあとの演出が終わったら
+function after() {
+  const r = run;
+  if (mode === 'level') { if (!r.shown) showResult(); return; }
+  if (r.state === 'dead') { begin(r.n, 0); return; }
+  if (r.n < RUN_LEVELS) { full.msg = null; begin(r.n + 1, 0); return; }
+  if (!r.shown) showResult();
 }
 
-// プレイヤーのいる場所（世界座標。y は上が正、階 f の床が f*GAP）
+// プレイヤーのいる場所（x と、高さ y。y は階の数）
 function where() {
-  const r = run;
-  if (r.fall) return { x: r.fall.x, y: r.fall.y };
+  const r = run, st = r.st;
+  if (r.fall) return { x: r.fall.x, y: r.fall.y / GAP };
   if (r.jump) {
-    const j = r.jump, k = Math.min(st.jump, r.tick - j.t0);
-    let x = j.x0; const wind = st.list[r.f + 1].wind;
-    for (let i = 1; i <= k; i++) x = Math.max(PR, Math.min(W - PR, x + wind));
-    return { x, y: (r.f + jumpLift(k, st.jump)) * GAP };
+    const j = r.jump, p = jumpX(st, r.f, j.x0, j.t0, r.tick - j.t0, j.kind || 1);
+    return { x: p.x, y: r.f + p.y };
   }
-  return { x: posOn(st, r.f, r.dx, r.tick), y: r.f * GAP };
+  return { x: posOn(st, r.f, r.dx, r.tick), y: r.f };
 }
 
 // ---- 送る ----
-async function finish() {
+async function submitLevel() {
   const r = run;
-  if (r.replay) { r.reply = { replay: true }; return; }
-  if (REVIEW) { r.reply = { result: { cleared: r.state === 'won', floor: r.f }, canAgain: true, next: nextReview(), firstClear: false }; return; }
   try {
     const res = await fetch(`${API}/attempt`, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ player: ME, stage: cur.id, taps: r.taps, via: r.via, mode: data && data.mode }) });
+      body: JSON.stringify({ player: ME, level: r.n, taps: r.taps }) });
     r.reply = res.ok ? await res.json() : { error: res.status };
   } catch (e) { r.reply = { error: 'net' }; }
+  if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.n);
   if (r.shown && run === r) showResult();
 }
-function nextReview() {
-  const i = data.stages.findIndex((s) => s.id === cur.id);
-  return data.stages[i + 1] || null;
+async function submitRun() {
+  const r = run, f = full;
+  try {
+    const res = await fetch(`${API}/run`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ player: ME, attempts: f.attempts }) });
+    r.reply = res.ok ? await res.json() : { error: res.status };
+  } catch (e) { r.reply = { error: 'net' }; }
+  // 自己ベストが縮んだら、すぐの「Run again」でも新しい記録と区間をくらべる
+  const rep = r.reply;
+  if (rep && !rep.error && data && (rep.prev == null || rep.total < rep.prev)) data.run.mine = { ticks: rep.total, splits: rep.splits };
+  ghostMine.clear();
+  if (r.shown && run === r) showResult();
 }
 
 // ---- 結果 ----
+const WHY = { saw: 'Hit a saw', miss: 'Missed the platform', crumble: 'The platform fell', time: 'Out of time' };
 function showResult() {
   const r = run;
   r.shown = true;
   if (!r.reply) return; // 返事が来たらもう一度呼ばれる
   const rep = r.reply, won = r.state === 'won';
   $('result').hidden = false;
-  const bar = $('r-bar'); bar.textContent = '';
-  for (let i = 1; i <= st.floors; i++) { const b = document.createElement('i'); if (i <= r.f) b.className = 'on'; else if (i === r.f + 1 && !won) b.className = 'fail'; bar.append(b); }
-  const of = `floor ${r.f + 1} of ${st.floors}`;
+  const times = $('r-times'); times.textContent = '';
+  const add = (k, v, cls) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls; times.append(dt, dd); };
   const acts = $('r-acts'); acts.textContent = '';
-  const add = (label, fn, primary) => { const b = document.createElement('button'); b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = label; b.addEventListener('click', fn); acts.append(b); return b; };
-  if (rep.replay) {
-    $('r-tags').hidden = true;
-    $('r-title').textContent = won ? 'The AI cleared it' : 'The AI missed';
-    $('r-text').textContent = won ? `${r.taps.length} jumps, ${(Math.max(0, st.limit - r.endTick) / TPS).toFixed(1)} s to spare.` : "This run should have cleared, but it didn't.";
-    add('Watch again', () => start(r.stage, 'replay', r.replay), true);
-    add('All stages', toList);
-    return;
-  }
+  const btn = (label, fn, primary) => { const b = document.createElement('button'); b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = label; b.addEventListener('click', fn); acts.append(b); return b; };
   if (rep.error) {
-    $('r-title').textContent = won ? 'Cleared!' : 'Out';
-    $('r-text').textContent = rep.error === 409 ? 'You already tried this stage. One try per stage.'
-      : rep.error === 429 ? "This clear came in too fast to count. Play it through to save it."
+    $('r-title').textContent = won ? (mode === 'run' ? fmt(full.total) : fmt(r.endTick, true)) : 'Out';
+    $('r-text').textContent = rep.error === 429 ? 'This came in too fast to count. Play it through to save it.'
+      : rep.error === 403 ? 'Clear the level before this one first.'
       : "Couldn't save this run. The server didn't answer.";
-    add('All stages', toList, true);
+    if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => startLevel(r.n), true);
+    btn('All levels', toList);
     return;
   }
-  if (won) {
-    $('r-title').textContent = rep.firstClear ? 'First human clear!' : 'Cleared!';
-    $('r-text').textContent = REVIEW ? 'Tag this stage.' : rep.firstClear ? `This stage now carries your name: ${rep.name}. It leaves the list and won't have children.` : 'Someone else cleared it first.';
-  } else {
-    $('r-title').textContent = r.reason === 'saw' ? `Hit a saw on ${of}` : r.reason === 'time' ? `Out of time on ${of}` : `Missed the platform on ${of}`;
-    $('r-text').textContent = REVIEW ? 'Tag this stage, or try it again.'
-      : rep.canAgain ? `${rep.stage.status === 'active' ? `Nobody has cleared this stage in ${rep.stage.attempts} tries.` : 'This stage has had its children and left the list.'}`
-      : rep.next && rep.next.parent != null && rep.next.parent === cur.parent ? 'One try per stage. The next one comes from the same parent.'
-      : rep.next ? 'One try per stage.' : "One try per stage. You've tried every stage for now.";
+  if (mode === 'run') {
+    $('r-title').textContent = `Full run ${fmt(rep.total)}`;
+    $('r-text').textContent = rep.record ? 'New human record.' : rep.prev == null || rep.total < rep.prev ? 'New personal best.' : '';
+    $('r-text').className = rep.record || rep.prev == null || rep.total < rep.prev ? 'good' : '';
+    if (rep.prev != null) add('Your best before', `${fmt(rep.prev)} (${diff(rep.total - rep.prev)})`);
+    add('Bot', `${fmt(rep.ai)} (${diff(rep.total - rep.ai)})`);
+    if (rep.best) add('Human record', `${fmt(rep.best.ticks)} (${rep.best.by})`);
+    add('Falls', String(full.deaths));
+    btn('Run again', startRun, true);
+    btn('All levels', toList);
+    return;
   }
-  $('r-tags').hidden = !REVIEW;
-  if (REVIEW) for (const b of $('r-tags').querySelectorAll('button')) b.classList.toggle('sel', tags[cur.id] === b.dataset.tag);
-  const again = !won && rep.canAgain && (REVIEW || rep.stage.status === 'active');
-  if (again) add('Try again', () => start(cur, 'again'), true);
-  if (won && !REVIEW) add('Watch the AI', () => watch(cur.id, true));
-  if (rep.next) add('Next stage', () => start(rep.next, 'next'), !again);
-  add('All stages', toList, !again && !rep.next);
+  const st = r.st;
+  if (won) {
+    const t = rep.result.ticks;
+    $('r-title').textContent = `Level ${r.n}: ${fmt(t, true)}`;
+    const pb = rep.prev == null || t < rep.prev;
+    $('r-text').textContent = rep.record ? 'New human record.' : pb ? (rep.prev == null ? 'Cleared.' : 'New personal best.') : '';
+    $('r-text').className = rep.record || (pb && rep.prev != null) ? 'good' : '';
+    if (rep.prev != null) add('Your best before', `${fmt(rep.prev, true)} (${diff(t - rep.prev)})`);
+    add('Bot', `${fmt(rep.ai, true)} (${diff(t - rep.ai)})`);
+    if (rep.best) add('Human record', `${fmt(rep.best.ticks, true)} (${rep.best.by})`);
+  } else {
+    $('r-title').textContent = `${WHY[r.reason] || 'Out'} on floor ${Math.min(r.f + 1, st.floors)} of ${st.floors}`;
+    $('r-text').textContent = ''; $('r-text').className = '';
+    add('Bot', fmt(rep.ai, true));
+    if (rep.prev != null) add('Your best', fmt(rep.prev, true));
+  }
+  btn('Try again', () => startLevel(r.n), true);
+  if (won && rep.next) btn(`Level ${rep.next}`, () => startLevel(rep.next));
+  btn('All levels', toList);
 }
-for (const b of $('r-tags').querySelectorAll('button')) b.addEventListener('click', () => {
-  tags[cur.id] = b.dataset.tag;
-  try { localStorage.setItem('uncleared:review', JSON.stringify(tags)); } catch (e) {}
-  for (const x of $('r-tags').querySelectorAll('button')) x.classList.toggle('sel', x === b);
-});
 
 // ---- 描く ----
 function frame(now) {
@@ -385,10 +457,23 @@ function frame(now) {
   draw();
   raf = requestAnimationFrame(frame);
 }
+const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+
+/** 階 i の足場の幅（見た目）。立っている階は着いたときの幅、上の2つは待つほど広がり、その先は狭いまま */
+function shownWidth(i) {
+  const r = run, st = r.st;
+  if (i === 0) return W;
+  if (i === r.f) return r.landW;
+  if (i < r.f) return st.list[i].width;
+  const wait = r.jump ? r.jump.wait : r.state === 'stand' ? r.tick - r.arrive : 0;
+  if (i === r.f + 1) return landWidth(st, i, wait, 1);
+  if (i === r.f + 2) return landWidth(st, i, wait, 2);
+  return landWidth(st, i, 0, 1);
+}
 
 function draw() {
-  const r = run, p = where();
-  const target = Math.max(0, p.y - GAP * 1.2);
+  const r = run, st = r.st, p = where();
+  const target = Math.max(0, p.y * GAP - GAP * 1.2);
   r.cam += (target - r.cam) * 0.12;
   const sy = (wy) => H - 150 - (wy - r.cam);
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
@@ -399,11 +484,12 @@ function draw() {
     const y = sy(i * GAP);
     const f = st.list[i];
     // 風（階 i-1 と i のあいだ）
-    if (i > 0 && f.wind) {
+    const wind = i > 0 ? windAt(st, i, t) : 0;
+    if (wind) {
       g.strokeStyle = 'rgba(125,211,252,.35)'; g.lineWidth = 2;
       for (let k = 0; k < 5; k++) {
-        const x = ((k * 83 + t * f.wind * 6) % W + W) % W, yy = y + 18 + k * 14;
-        g.beginPath(); g.moveTo(x, yy); g.lineTo(x + Math.sign(f.wind) * 22, yy); g.stroke();
+        const x = ((k * 83 + t * wind * 6) % W + W) % W, yy = y + 18 + k * 14;
+        g.beginPath(); g.moveTo(x, yy); g.lineTo(x + Math.sign(wind) * 22, yy); g.stroke();
       }
     }
     // 丸ノコ
@@ -418,37 +504,84 @@ function draw() {
       g.restore();
     }
     // 足場
-    if (i === 0) { g.fillStyle = '#3a434e'; g.fillRect(0, y, W, 8); }
-    else {
-      const x = platX(st, i, t);
-      g.fillStyle = i === st.floors ? '#fde047' : '#38bdf8';
-      g.fillRect(x - f.width / 2, y, f.width, 8);
-    }
+    if (i === 0) { g.fillStyle = '#3a434e'; g.fillRect(0, y, W, 8); continue; }
+    let x = platX(st, i, t);
+    const w = shownWidth(i), full = f.width;
+    const color = i === st.floors ? '#fde047' : f.crumble ? '#fb923c' : '#38bdf8';
+    // 崩れる足場に立っているあいだは、落ちる前に揺れる
+    if (i === r.f && f.crumble && r.state === 'stand') { const left = r.arrive + f.crumble - t; if (left < 45) x += Math.sin(t * 1.7) * 2; }
+    // 広がりきった幅を薄い枠で（上の2つだけ）
+    if (i > r.f && i <= r.f + 2 && r.state !== 'dead') { g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1; g.strokeRect(x - full / 2 + 0.5, y + 0.5, full - 1, 7); }
+    if (solidAt(st, i, t)) { g.fillStyle = color; g.fillRect(x - w / 2, y, w, 8); }
+    else { g.fillStyle = color; for (let k = x - w / 2; k < x + w / 2; k += 10) g.fillRect(k, y + 2, Math.min(5, x + w / 2 - k), 4); }
+  }
+  // ゴースト（AI と自分の最速）
+  for (const gh of r.ghosts) {
+    const q = tracePos(st, gh.segs, Math.max(0, t));
+    if (!q) continue;
+    g.fillStyle = `rgba(${gh.color},.38)`;
+    g.beginPath(); g.arc(q.x, sy(q.y * GAP) - PR, PR, 0, Math.PI * 2); g.fill();
   }
   // プレイヤー
-  const py = sy(p.y) - PR;
+  const py = sy(p.y * GAP) - PR;
   g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8';
   g.beginPath(); g.arc(p.x, py, PR, 0, Math.PI * 2); g.fill();
+  if (r.jump && r.jump.kind === 2) { g.strokeStyle = '#f4f6f8'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, py, PR + 4, 0, Math.PI * 2); g.stroke(); }
   g.fillStyle = '#0f1216';
   g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4);
 
   // 上の情報
-  g.fillStyle = 'rgba(15,18,22,.85)'; g.fillRect(0, 0, W, 60);
-  g.fillStyle = '#f4f6f8'; g.textBaseline = 'middle';
-  g.textAlign = 'center'; g.font = FONT(18);
-  g.fillText(`Floor ${Math.min(r.f + (r.state === 'won' ? 0 : 1), st.floors)} / ${st.floors}`, W / 2, 22);
-  const left = Math.max(0, st.limit - (r.state === 'ready' ? 0 : t)) / TPS;
-  g.font = FONT(16, 500); g.fillStyle = left < 5 ? '#f87171' : '#b6bec8';
-  g.fillText(`${left.toFixed(1)} s left`, W / 2, 46);
-  if (r.replay) {
-    g.fillStyle = '#fde047'; g.font = FONT(17);
-    g.fillText('AI replay', W / 2, H - 70);
-  } else if (r.state === 'ready' || (r.f === 0 && r.state === 'stand' && t < 150)) {
-    g.fillStyle = '#f4f6f8'; g.font = FONT(17);
-    g.fillText('Tap to jump to the platform above.', W / 2, H - 70);
+  g.fillStyle = 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, 86);
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  const fl = Math.min(r.f + (r.state === 'won' ? 0 : 1), st.floors);
+  // 背の低い画面で canvas が縮んでも、補足の文字が 14px を下回らないようにする
+  const small = Math.max(16, 14 / scale);
+  g.fillStyle = '#b6bec8'; g.font = FONT(small, 500);
+  g.fillText(mode === 'run' ? `Level ${r.n} of ${RUN_LEVELS} · Floor ${fl} / ${st.floors}` : `Level ${r.n} · Floor ${fl} / ${st.floors}`, W / 2, 20);
+  // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
+  let shown;
+  if (mode === 'run') shown = r.state === 'dead' ? full.total - RESPAWN + Math.min(RESPAWN, t - r.endTick) : r.state === 'won' ? full.total : full.total + t;
+  else shown = r.state === 'dead' || r.state === 'won' ? r.endTick : t;
+  g.fillStyle = '#f4f6f8'; g.font = FONT(26);
+  g.fillText(fmt(shown), W / 2, 48);
+  // ゴーストの見分け（色の点とタイム）
+  const parts = [];
+  parts.push({ c: '253,224,71', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` });
+  const m = ghostMine.get(r.n);
+  if (m) parts.push({ c: '244,246,248', s: `Your best ${fmt(m.ticks)}` });
+  // 制限時間が近づいたら、ゴーストの見分けの代わりに残りの秒数を出す
+  const left = st.limit - t;
+  if ((r.state === 'stand' || r.state === 'jump') && left < 600) {
+    g.fillStyle = '#f87171'; g.font = FONT(small, 600);
+    g.fillText(`${Math.ceil(left / TPS)} s left`, W / 2, 74);
+    parts.length = 0;
   }
-  if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
+  g.font = FONT(small, 500);
+  const widths = parts.map((q) => g.measureText(q.s).width + 16);
+  let x0 = W / 2 - (widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 14) / 2;
+  g.textAlign = 'left';
+  parts.forEach((q, i) => {
+    g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + 5, 74, 5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b6bec8'; g.fillText(q.s, x0 + 14, 74);
+    x0 += widths[i] + 14;
+  });
+  g.textAlign = 'center';
+  // 説明（新しい仕掛けのレベルの始め）。日本語に差し替えられるよう、canvas ではなく文字の要素で出す
+  const hint = HINTS[r.n] && t < 240 && r.f < 2 && r.state !== 'dead' ? HINTS[r.n] : '';
+  if (hintEl.dataset.s !== hint) { hintEl.dataset.s = hint; hintEl.textContent = hint; hintEl.hidden = !hint; }
+  if (r.state === 'ready') { g.fillStyle = '#f4f6f8'; g.font = FONT(28); g.fillText('Ready', W / 2, H / 2); }
+  // 通しの区間タイム
+  if (mode === 'run' && r.state === 'won' && full.msg) {
+    const mm = full.msg;
+    g.fillStyle = 'rgba(15,18,22,.85)'; g.fillRect(24, H / 2 - 62, W - 48, 124);
+    g.fillStyle = '#fde047'; g.font = FONT(20); g.fillText(`Level ${mm.n} done`, W / 2, H / 2 - 36);
+    g.font = FONT(16, 600);
+    g.fillStyle = mm.vsAi <= 0 ? '#4ade80' : '#f4f6f8';
+    g.fillText(`${diff(mm.vsAi)} vs bot`, W / 2, H / 2);
+    if (mm.vsMine != null) { g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(`${diff(mm.vsMine)} vs your best run`, W / 2, H / 2 + 30); }
+  } else if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
 }
+const hintEl = $('hint');
 
 load();
 </script>
