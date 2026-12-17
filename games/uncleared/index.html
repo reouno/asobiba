@@ -222,16 +222,18 @@ function show() {
 }
 function startLevel(n) {
   mode = 'level'; full = null;
-  begin(n, 36);
+  begin(n, COUNT);
   show();
 }
 function startRun() {
   mode = 'run';
   full = { attempts: [], total: 0, splits: [], deaths: 0, msg: null };
   fetch(`${API}/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: ME }) }).catch(() => {});
-  begin(1, 36);
+  begin(1, COUNT);
   show();
 }
+// 始まりのカウントダウン。2・1 と数字だけを出し、0 になったら音と動きで始まりを知らせる（「スタート」の文字は出さない）
+const BEAT = 30, COUNT = BEAT * 2;
 /** レベル n の挑戦を1回始める。ready は動き出すまでの tick */
 function begin(n, ready) {
   const st = stOf(n);
@@ -239,6 +241,7 @@ function begin(n, ready) {
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [] };
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
+  if (ready) FX.count(false);
   addMine(run, n);
   if (mode === 'run' && n < RUN_LEVELS) loadMine(n + 1);
 }
@@ -295,7 +298,12 @@ addEventListener('blur', release);
 
 function stepTick() {
   const r = run, st = r.st;
-  if (r.state === 'ready') { if (--r.wait <= 0) r.state = 'stand'; return; }
+  if (r.state === 'ready') {
+    r.wait--;
+    if (r.wait > 0 && r.wait % BEAT === 0) FX.count(false);
+    if (r.wait <= 0) { r.state = 'stand'; r.go = true; FX.count(true); }
+    return;
+  }
   if (r.state === 'stand') {
     const dl = deadline(st, r.f, r.arrive);
     if (r.tick >= dl.t) { r.taps.push([dl.t + 1, 1]); die(dl.reason, dl.t); return; }
@@ -370,23 +378,23 @@ function where() {
 }
 
 // ---- 送る ----
+// サーバーに送る。返事が 6 秒来なければあきらめ、記録できなかった結果を出す（やり直しを待たせない）
+async function post(path, body) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 6000);
+  try {
+    const res = await fetch(`${API}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
+    return res.ok ? await res.json() : { error: res.status };
+  } catch (e) { return { error: 'net' }; } finally { clearTimeout(timer); }
+}
 async function submitLevel() {
   const r = run;
-  try {
-    const res = await fetch(`${API}/attempt`, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ player: ME, level: r.n, taps: r.taps }) });
-    r.reply = res.ok ? await res.json() : { error: res.status };
-  } catch (e) { r.reply = { error: 'net' }; }
+  r.reply = await post('/attempt', { player: ME, level: r.n, taps: r.taps });
   if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.n);
   if (r.shown && run === r) showResult();
 }
 async function submitRun() {
   const r = run, f = full;
-  try {
-    const res = await fetch(`${API}/run`, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ player: ME, attempts: f.attempts }) });
-    r.reply = res.ok ? await res.json() : { error: res.status };
-  } catch (e) { r.reply = { error: 'net' }; }
+  r.reply = await post('/run', { player: ME, attempts: f.attempts });
   // 自己ベストが縮んだら、すぐの「Run again」でも新しい記録と区間をくらべる
   const rep = r.reply;
   if (rep && !rep.error && data && (rep.prev == null || rep.total < rep.prev)) data.run.mine = { ticks: rep.total, splits: rep.splits };
@@ -529,6 +537,12 @@ function draw() {
   if (r.jump && r.jump.kind === 2) { g.strokeStyle = '#f4f6f8'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, py, PR + 4, 0, Math.PI * 2); g.stroke(); }
   g.fillStyle = '#0f1216';
   g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4);
+  // カウントダウンが終わった瞬間: プレイヤーから輪が広がって消える（文字の代わりの合図）
+  if (r.go && r.state !== 'dead' && t < 24) {
+    const k = t / 24;
+    g.strokeStyle = `rgba(253,224,71,${(1 - k) * 0.9})`; g.lineWidth = 3;
+    g.beginPath(); g.arc(p.x, py, PR + 4 + k * 46, 0, Math.PI * 2); g.stroke();
+  }
 
   // 上の情報
   g.fillStyle = 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, 86);
@@ -536,8 +550,15 @@ function draw() {
   const fl = Math.min(r.f + (r.state === 'won' ? 0 : 1), st.floors);
   // 背の低い画面で canvas が縮んでも、補足の文字が 14px を下回らないようにする
   const small = Math.max(16, 14 / scale);
-  g.fillStyle = '#b6bec8'; g.font = FONT(small, 500);
-  g.fillText(mode === 'run' ? `Level ${r.n} of ${RUN_LEVELS} · Floor ${fl} / ${st.floors}` : `Level ${r.n} · Floor ${fl} / ${st.floors}`, W / 2, 20);
+  // 横向きなどで文字が大きくなりすぎたら、幅に収まるまで縮める
+  const fit = (text, size, weight, maxW = W - 24) => {
+    g.font = FONT(size, weight);
+    const w = g.measureText(text).width;
+    if (w > maxW) g.font = FONT(Math.floor(size * maxW / w), weight);
+  };
+  const line1 = mode === 'run' ? `Level ${r.n} of ${RUN_LEVELS} · Floor ${fl} / ${st.floors}` : `Level ${r.n} · Floor ${fl} / ${st.floors}`;
+  g.fillStyle = '#b6bec8'; fit(line1, small, 500);
+  g.fillText(line1, W / 2, 20);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
   let shown;
   if (mode === 'run') shown = r.state === 'dead' ? full.total - RESPAWN + Math.min(RESPAWN, t - r.endTick) : r.state === 'won' ? full.total : full.total + t;
@@ -557,7 +578,9 @@ function draw() {
     parts.length = 0;
   }
   g.font = FONT(small, 500);
-  const widths = parts.map((q) => g.measureText(q.s).width + 16);
+  let widths = parts.map((q) => g.measureText(q.s).width + 16);
+  const legendW = widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 14;
+  if (legendW > W - 24) { g.font = FONT(Math.floor(small * (W - 24) / legendW), 500); widths = parts.map((q) => g.measureText(q.s).width + 16); }
   let x0 = W / 2 - (widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 14) / 2;
   g.textAlign = 'left';
   parts.forEach((q, i) => {
@@ -569,13 +592,19 @@ function draw() {
   // 説明（新しい仕掛けのレベルの始め）。日本語に差し替えられるよう、canvas ではなく文字の要素で出す
   const hint = HINTS[r.n] && t < 240 && r.f < 2 && r.state !== 'dead' ? HINTS[r.n] : '';
   if (hintEl.dataset.s !== hint) { hintEl.dataset.s = hint; hintEl.textContent = hint; hintEl.hidden = !hint; }
-  if (r.state === 'ready') { g.fillStyle = '#f4f6f8'; g.font = FONT(28); g.fillText('Ready', W / 2, H / 2); }
+  if (r.state === 'ready') {
+    // 拍の始めに大きく出て、拍の終わりに向けて薄く小さくなる
+    const k = 1 - ((r.wait - 1) % BEAT) / BEAT;
+    g.globalAlpha = 1 - k * 0.7; g.fillStyle = '#f4f6f8'; g.font = FONT(Math.round(72 - k * 16));
+    g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, H / 2);
+    g.globalAlpha = 1;
+  }
   // 通しの区間タイム
   if (mode === 'run' && r.state === 'won' && full.msg) {
     const mm = full.msg;
     g.fillStyle = 'rgba(15,18,22,.85)'; g.fillRect(24, H / 2 - 62, W - 48, 124);
     g.fillStyle = '#fde047'; g.font = FONT(20); g.fillText(`Level ${mm.n} done`, W / 2, H / 2 - 36);
-    g.font = FONT(16, 600);
+    g.font = FONT(small, 600);
     g.fillStyle = mm.vsAi <= 0 ? '#4ade80' : '#f4f6f8';
     g.fillText(`${diff(mm.vsAi)} vs bot`, W / 2, H / 2);
     if (mm.vsMine != null) { g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(`${diff(mm.vsMine)} vs your best run`, W / 2, H / 2 + 30); }
