@@ -120,7 +120,7 @@ const ME = playerId();
 function fmt(ticks, unit) {
   const cs = Math.round((ticks / TPS) * 100), s = Math.floor(cs / 100), c = String(cs % 100).padStart(2, '0');
   if (s < 60) return `${s}.${c}${unit ? ' s' : ''}`;
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${c}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${c}${unit ? ' s' : ''}`;
 }
 /** 差。「-0.41」「+1.20」 */
 function diff(ticks) { return (ticks < 0 ? '-' : '+') + fmt(Math.abs(ticks)); }
@@ -298,7 +298,7 @@ function stepTick() {
   if (r.state === 'ready') { if (--r.wait <= 0) r.state = 'stand'; return; }
   if (r.state === 'stand') {
     const dl = deadline(st, r.f, r.arrive);
-    if (r.tick >= dl.t) { r.taps.push([dl.t + 1, 1]); die(dl.reason); return; }
+    if (r.tick >= dl.t) { r.taps.push([dl.t + 1, 1]); die(dl.reason, dl.t); return; }
     r.tick++;
     return;
   }
@@ -307,12 +307,13 @@ function stepTick() {
     const j = r.jump, k = r.tick - j.t0;
     if (!j.kind && k >= HOLD) { j.kind = pressing && pid === j.pid ? 2 : 1; if (j.kind === 2) FX.blip(r.f * 2 + 7); }
     const res = j.kind === 2 ? j.r2 : j.r1; // 決まる前は1段と同じ動き
-    if (!res.ok && res.reason === 'saw' && r.tick >= res.at && (j.kind || res.at - j.t0 <= HOLD)) { r.taps.push([j.t0, j.kind || 1]); die('saw'); return; }
+    if (!res.ok && res.reason === 'saw' && r.tick >= res.at && (j.kind || res.at - j.t0 <= HOLD)) { r.taps.push([j.t0, j.kind || 1]); die('saw', res.at); return; }
     if (j.kind && k >= (j.kind === 2 ? J2 : J1)) {
       r.taps.push([j.t0, j.kind]);
-      if (!res.ok) { die('miss'); return; }
+      if (!res.ok) { die('miss', res.at); return; }
       r.f = res.f; r.dx = res.dx; r.arrive = r.tick; r.landW = res.w; r.jump = null;
-      if (r.f === st.floors) { won(); return; }
+      // 時間切れのあとに最上階に着いてもクリアにしない（サーバーの simulate と同じ）
+      if (r.f === st.floors) { if (r.tick > st.limit) die('time', st.limit); else won(); return; }
       r.state = 'stand';
       FX.coin();
     }
@@ -324,9 +325,10 @@ function stepTick() {
   if (--r.endWait <= 0) after();
 }
 
-function die(reason) {
+// at: サーバーの simulate が返す tick と同じ値（通しの合計を合わせる）
+function die(reason, at = run.tick) {
   const r = run, p = where();
-  r.state = 'dead'; r.reason = reason; r.endTick = r.tick; r.endWait = mode === 'run' ? RESPAWN : 50;
+  r.state = 'dead'; r.reason = reason; r.endTick = at; r.endWait = mode === 'run' ? RESPAWN : 50;
   r.fall = { x: p.x, y: p.y * GAP, vy: reason === 'saw' ? -4 : 0 };
   r.jump = null;
   FX.ko();
@@ -385,6 +387,9 @@ async function submitRun() {
       body: JSON.stringify({ player: ME, attempts: f.attempts }) });
     r.reply = res.ok ? await res.json() : { error: res.status };
   } catch (e) { r.reply = { error: 'net' }; }
+  // 自己ベストが縮んだら、すぐの「Run again」でも新しい記録と区間をくらべる
+  const rep = r.reply;
+  if (rep && !rep.error && data && (rep.prev == null || rep.total < rep.prev)) data.run.mine = { ticks: rep.total, splits: rep.splits };
   ghostMine.clear();
   if (r.shown && run === r) showResult();
 }
@@ -433,7 +438,7 @@ function showResult() {
     add('Bot', `${fmt(rep.ai, true)} (${diff(t - rep.ai)})`);
     if (rep.best) add('Human record', `${fmt(rep.best.ticks, true)} (${rep.best.by})`);
   } else {
-    $('r-title').textContent = `${WHY[r.reason] || 'Out'} on floor ${r.f + 1} of ${st.floors}`;
+    $('r-title').textContent = `${WHY[r.reason] || 'Out'} on floor ${Math.min(r.f + 1, st.floors)} of ${st.floors}`;
     $('r-text').textContent = ''; $('r-text').className = '';
     add('Bot', fmt(rep.ai, true));
     if (rep.prev != null) add('Your best', fmt(rep.prev, true));
@@ -529,7 +534,9 @@ function draw() {
   g.fillStyle = 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, 86);
   g.textBaseline = 'middle'; g.textAlign = 'center';
   const fl = Math.min(r.f + (r.state === 'won' ? 0 : 1), st.floors);
-  g.fillStyle = '#b6bec8'; g.font = FONT(15, 500);
+  // 背の低い画面で canvas が縮んでも、補足の文字が 14px を下回らないようにする
+  const small = Math.max(16, 14 / scale);
+  g.fillStyle = '#b6bec8'; g.font = FONT(small, 500);
   g.fillText(mode === 'run' ? `Level ${r.n} of ${RUN_LEVELS} · Floor ${fl} / ${st.floors}` : `Level ${r.n} · Floor ${fl} / ${st.floors}`, W / 2, 20);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
   let shown;
@@ -542,7 +549,14 @@ function draw() {
   parts.push({ c: '253,224,71', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` });
   const m = ghostMine.get(r.n);
   if (m) parts.push({ c: '244,246,248', s: `Your best ${fmt(m.ticks)}` });
-  g.font = FONT(14, 500);
+  // 制限時間が近づいたら、ゴーストの見分けの代わりに残りの秒数を出す
+  const left = st.limit - t;
+  if ((r.state === 'stand' || r.state === 'jump') && left < 600) {
+    g.fillStyle = '#f87171'; g.font = FONT(small, 600);
+    g.fillText(`${Math.ceil(left / TPS)} s left`, W / 2, 74);
+    parts.length = 0;
+  }
+  g.font = FONT(small, 500);
   const widths = parts.map((q) => g.measureText(q.s).width + 16);
   let x0 = W / 2 - (widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 14) / 2;
   g.textAlign = 'left';

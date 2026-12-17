@@ -360,13 +360,15 @@ export function runTime(levels, attempts) {
   let total = 0, n = 1;
   const splits = [];
   for (const a of attempts) {
+    // レベル 20 をクリアしたあとに挑戦が続いていたら受け付けない（余った分を記録に使わせない）
+    if (n > RUN_LEVELS) return null;
     if (!a || a.n !== n || !validTaps(a.taps)) return null;
     const st = levels(n);
     if (!st) return null;
     const r = simulate(st, a.taps);
     if (r.reason === 'quit') return null;
     total += r.ticks;
-    if (r.cleared) { splits.push(total); n++; if (n > RUN_LEVELS) break; }
+    if (r.cleared) { splits.push(total); n++; }
     else total += RESPAWN;
   }
   if (n <= RUN_LEVELS) return null;

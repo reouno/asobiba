@@ -18,7 +18,7 @@ hidden: true
 
 Tap to jump to the platform above. Hold to jump two floors at once. Platforms slide back and forth, and the one above you gets wider the longer you wait. Reach the top floor as fast as you can.
 
-Each level is timed. A bot has cleared every level, and its time is shown next to yours while you play, along with a faint copy of its run and of your own best run.
+Each level is timed. A bot has cleared every level, and its time is shown next to yours while you play, along with a faint copy of its run and of your own best run. Waiting has a limit, though: each level ends if you take too long, and a countdown shows in the last 10 seconds.
 
 ## Full run
 
