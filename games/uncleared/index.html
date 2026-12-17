@@ -242,6 +242,8 @@ function begin(n, ready) {
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
   if (ready) FX.count(false);
+  // 通しの途中（次のレベル、落ちたあと）は時計を止めないので、数えずに音と輪だけで始まりを知らせる
+  else { run.go = true; FX.count(true); }
   addMine(run, n);
   if (mode === 'run' && n < RUN_LEVELS) loadMine(n + 1);
 }
@@ -545,49 +547,57 @@ function draw() {
   }
 
   // 上の情報
-  g.fillStyle = 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, 86);
   g.textBaseline = 'middle'; g.textAlign = 'center';
   const fl = Math.min(r.f + (r.state === 'won' ? 0 : 1), st.floors);
-  // 背の低い画面で canvas が縮んでも、補足の文字が 14px を下回らないようにする
-  const small = Math.max(16, 14 / scale);
-  // 横向きなどで文字が大きくなりすぎたら、幅に収まるまで縮める
-  const fit = (text, size, weight, maxW = W - 24) => {
+  // 背の低い画面で canvas が縮んでも、補足の文字が 14px（画面上）を下回らないようにする。
+  // 横向きなどで文字が大きくなって幅に入らないときは、短い言い方に切り替える（縮めるのは 14px まで）
+  const minPx = 14 / scale, small = Math.max(16, minPx), big = Math.max(26, small * 1.4);
+  const pick = (cands, size, weight, maxW = W - 24) => {
     g.font = FONT(size, weight);
-    const w = g.measureText(text).width;
-    if (w > maxW) g.font = FONT(Math.floor(size * maxW / w), weight);
+    for (const c of cands) if (g.measureText(c).width <= maxW) return c;
+    const c = cands[cands.length - 1];
+    g.font = FONT(Math.max(minPx, Math.floor(size * maxW / g.measureText(c).width)), weight);
+    return c;
   };
-  const line1 = mode === 'run' ? `Level ${r.n} of ${RUN_LEVELS} · Floor ${fl} / ${st.floors}` : `Level ${r.n} · Floor ${fl} / ${st.floors}`;
-  g.fillStyle = '#b6bec8'; fit(line1, small, 500);
-  g.fillText(line1, W / 2, 20);
+  // 上の情報の行の高さも文字に合わせる（ふだんは 20 / 48 / 74、下端 86）
+  const y1 = Math.max(20, 4 + small * 0.6), y2 = Math.max(48, y1 + small * 0.6 + big * 0.6), y3 = Math.max(74, y2 + big * 0.6 + small * 0.65);
+  g.fillStyle = 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, Math.max(86, y3 + small * 0.6 + 4));
+  const floorTxt = `Floor ${fl} / ${st.floors}`;
+  const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
+  g.fillStyle = '#b6bec8';
+  g.fillText(line1, W / 2, y1);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
   let shown;
   if (mode === 'run') shown = r.state === 'dead' ? full.total - RESPAWN + Math.min(RESPAWN, t - r.endTick) : r.state === 'won' ? full.total : full.total + t;
   else shown = r.state === 'dead' || r.state === 'won' ? r.endTick : t;
-  g.fillStyle = '#f4f6f8'; g.font = FONT(26);
-  g.fillText(fmt(shown), W / 2, 48);
-  // ゴーストの見分け（色の点とタイム）
-  const parts = [];
-  parts.push({ c: '253,224,71', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` });
+  g.fillStyle = '#f4f6f8'; g.font = FONT(big);
+  g.fillText(fmt(shown), W / 2, y2);
+  // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
   const m = ghostMine.get(r.n);
-  if (m) parts.push({ c: '244,246,248', s: `Your best ${fmt(m.ticks)}` });
+  const legend = (mineLabel) => {
+    const ps = [{ c: '253,224,71', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` }];
+    if (m) ps.push({ c: '244,246,248', s: `${mineLabel} ${fmt(m.ticks)}` });
+    return ps;
+  };
+  const dot = small * 0.3, gap = small * 0.9;
+  const widthOf = (ps) => ps.reduce((a, q) => a + g.measureText(q.s).width + dot * 2 + 6, 0) + (ps.length - 1) * gap;
+  g.font = FONT(small, 500);
+  let parts = legend('Your best');
+  if (widthOf(parts) > W - 24) { parts = legend('Best'); const w = widthOf(parts); if (w > W - 24) g.font = FONT(Math.max(minPx, Math.floor(small * (W - 24) / w)), 500); }
   // 制限時間が近づいたら、ゴーストの見分けの代わりに残りの秒数を出す
   const left = st.limit - t;
   if ((r.state === 'stand' || r.state === 'jump') && left < 600) {
     g.fillStyle = '#f87171'; g.font = FONT(small, 600);
-    g.fillText(`${Math.ceil(left / TPS)} s left`, W / 2, 74);
-    parts.length = 0;
+    g.fillText(`${Math.ceil(left / TPS)} s left`, W / 2, y3);
+    parts = [];
   }
-  g.font = FONT(small, 500);
-  let widths = parts.map((q) => g.measureText(q.s).width + 16);
-  const legendW = widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 14;
-  if (legendW > W - 24) { g.font = FONT(Math.floor(small * (W - 24) / legendW), 500); widths = parts.map((q) => g.measureText(q.s).width + 16); }
-  let x0 = W / 2 - (widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 14) / 2;
+  let x0 = W / 2 - widthOf(parts) / 2;
   g.textAlign = 'left';
-  parts.forEach((q, i) => {
-    g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + 5, 74, 5, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#b6bec8'; g.fillText(q.s, x0 + 14, 74);
-    x0 += widths[i] + 14;
-  });
+  for (const q of parts) {
+    g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + dot, y3, dot, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b6bec8'; g.fillText(q.s, x0 + dot * 2 + 6, y3);
+    x0 += g.measureText(q.s).width + dot * 2 + 6 + gap;
+  }
   g.textAlign = 'center';
   // 説明（新しい仕掛けのレベルの始め）。日本語に差し替えられるよう、canvas ではなく文字の要素で出す
   const hint = HINTS[r.n] && t < 240 && r.f < 2 && r.state !== 'dead' ? HINTS[r.n] : '';
@@ -602,12 +612,15 @@ function draw() {
   // 通しの区間タイム
   if (mode === 'run' && r.state === 'won' && full.msg) {
     const mm = full.msg;
-    g.fillStyle = 'rgba(15,18,22,.85)'; g.fillRect(24, H / 2 - 62, W - 48, 124);
-    g.fillStyle = '#fde047'; g.font = FONT(20); g.fillText(`Level ${mm.n} done`, W / 2, H / 2 - 36);
-    g.font = FONT(small, 600);
+    // 帯の大きさと行の間隔も文字に合わせる
+    const head = Math.max(20, small * 1.2), lh = small * 1.75, bh = head * 1.4 + lh * 2 + small * 0.4;
+    g.fillStyle = 'rgba(15,18,22,.85)'; g.fillRect(12, H / 2 - bh / 2, W - 24, bh);
+    let y = H / 2 - bh / 2 + head * 0.9;
+    g.fillStyle = '#fde047'; g.font = FONT(head); g.fillText(`Level ${mm.n} done`, W / 2, y);
+    y += head * 0.5 + lh * 0.75;
     g.fillStyle = mm.vsAi <= 0 ? '#4ade80' : '#f4f6f8';
-    g.fillText(`${diff(mm.vsAi)} vs bot`, W / 2, H / 2);
-    if (mm.vsMine != null) { g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(`${diff(mm.vsMine)} vs your best run`, W / 2, H / 2 + 30); }
+    g.fillText(pick([`${diff(mm.vsAi)} vs bot`], small, 600, W - 36), W / 2, y);
+    if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
   } else if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
 }
 const hintEl = $('hint');
