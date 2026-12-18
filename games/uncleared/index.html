@@ -467,7 +467,8 @@ function showResult() {
     add('Bot', `${fmt(rep.ai, true)} (${diff(t - rep.ai)})`);
     if (rep.best) add('Human record', `${fmt(rep.best.ticks, true)} (${rep.best.by})`);
   } else {
-    $('r-title').textContent = `${why(r)} on floor ${Math.min((r.endFloor ?? r.f) + 1, st.floors)} of ${st.floors}`;
+    // 階は上の表示と同じ数え方（目指していた階）。足場ごと落ちたときだけ、崩れた足場の階
+    $('r-title').textContent = `${why(r)} on floor ${r.lostCrumble ? r.endFloor : Math.min((r.endFloor ?? r.f) + 1, st.floors)} of ${st.floors}`;
     $('r-text').textContent = ''; $('r-text').className = '';
     add('Bot', fmt(rep.ai, true));
     if (rep.prev != null) add('Your best', fmt(rep.prev, true));
@@ -570,7 +571,8 @@ function draw() {
 
   // 上の情報
   g.textBaseline = 'middle'; g.textAlign = 'center';
-  const fl = Math.min(r.f + (r.state === 'won' ? 0 : 1), st.floors);
+  // 地面に落ちて終わったときは、落ちる前の表示のまま
+  const fl = Math.min((r.endFloor ?? r.f) + (r.state === 'won' ? 0 : 1), st.floors);
   // 背の低い画面で canvas が縮んでも、補足の文字が 14px（画面上）を下回らないようにする。
   // 横向きなどで文字が大きくなって幅に入らないときは、短い言い方に切り替える（縮めるのは 14px まで）
   const minPx = 14 / scale, small = Math.max(16, minPx), big = Math.max(26, small * 1.4);
