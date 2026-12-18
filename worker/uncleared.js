@@ -7,7 +7,7 @@
  *   GET  /api/uncleared/list?player=<id>       レベルごとの AI・人の最速・自分の最速、通しの部門、自分の名前
  *   POST /api/uncleared/attempt { player, level, taps }   1レベルの挑戦1回。結果と記録を返す
  *   POST /api/uncleared/start   { player }                 通しの部門を始めた（終わりの申告が速すぎないかの確かめに使う）
- *   POST /api/uncleared/run     { player, attempts }       通しの部門を終えた。attempts: [{ n, taps }]（落ちた回も全部）
+ *   POST /api/uncleared/run     { player, attempts }       通しの部門を終えた。attempts: [{ n, taps }]（やり直した回も全部）
  *   GET  /api/uncleared/ghost?player=<id>&level=<n>     自分の最速の手順（ゴースト用）
  *   GET  /api/uncleared/stats   試験の数字（人を特定するものは返さない）
  *

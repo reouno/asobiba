@@ -256,7 +256,7 @@ const DICT = {
   'Uncleared game': 'Uncleared のゲーム画面',
   "Every level is timed. The bot's time is the one to beat.": 'どのレベルもタイムを競う。目標はbotのタイム。',
   'Full run': '通し',
-  'Levels 1 to 20 in a row. The clock keeps running when you fall.': 'レベル1〜20を続けて。落ちても時計は止まらない。',
+  'Levels 1 to 20 in a row. The clock keeps running when a level starts over.': 'レベル1〜20を続けて。やり直しになっても時計は止まらない。',
   'Start full run': '通しを始める',
   Levels: 'レベル',
   Bot: 'bot',

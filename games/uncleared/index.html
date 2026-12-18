@@ -60,7 +60,7 @@
   <div id="body" hidden>
     <h2>Full run</h2>
     <div class="runbox">
-      <p class="note">Levels 1 to 20 in a row. The clock keeps running when you fall.</p>
+      <p class="note">Levels 1 to 20 in a row. The clock keeps running when a level starts over.</p>
       <dl class="times" id="runTimes"></dl>
       <button class="btn primary" id="runGo">Start full run</button>
     </div>
@@ -97,7 +97,7 @@
  * 単体で開く前提のページなので、結果はゲームの中で出す（ポータルには埋め込まない）。
  */
 import { W, GAP, PR, TPS, J1, J2, HOLD, RESPAWN, RUN_LEVELS, INTRO, level, platX, sawX, posOn, windAt, solidAt, landWidth,
-  tryJump, jumpX, kindAt, deadline, trace, tracePos } from './sim.js';
+  tryJump, jumpX, kindAt, deadline, trace, tracePos, fall, fallPos, dropWidths } from './sim.js';
 
 const H = 640;
 const $ = (id) => document.getElementById(id);
@@ -237,7 +237,7 @@ const BEAT = 30, COUNT = BEAT * 2;
 /** レベル n の挑戦を1回始める。ready は動き出すまでの tick */
 function begin(n, ready) {
   const st = stOf(n);
-  run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], jump: null, fall: null,
+  run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], jump: null, drop: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [] };
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
@@ -274,8 +274,8 @@ function press() {
   if (!r || r.state !== 'stand') return;
   const t = r.tick;
   const can2 = kindAt(r.st, r.f, 2) === 2;
-  r.jump = { t0: t, x0: posOn(r.st, r.f, r.dx, t), wait: t - r.arrive, r1: tryJump(r.st, r.f, r.dx, t, 1, r.arrive),
-    r2: can2 ? tryJump(r.st, r.f, r.dx, t, 2, r.arrive) : null, kind: can2 ? 0 : 1, pid };
+  r.jump = { t0: t, x0: posOn(r.st, r.f, r.dx, t), wait: t - r.arrive, r1: tryJump(r.st, r.f, r.dx, t, 1, r.arrive, r.gone, r.landW),
+    r2: can2 ? tryJump(r.st, r.f, r.dx, t, 2, r.arrive, r.gone, r.landW) : null, kind: can2 ? 0 : 1, pid };
   r.state = 'jump';
   FX.blip(r.f * 2);
 }
@@ -308,7 +308,16 @@ function stepTick() {
   }
   if (r.state === 'stand') {
     const dl = deadline(st, r.f, r.arrive);
-    if (r.tick >= dl.t) { r.taps.push([dl.t + 1, 1]); die(dl.reason, dl.t); return; }
+    if (r.tick >= dl.t && dl.reason === 'time') { r.taps.push([dl.t + 1, 1]); die('time', dl.t); return; }
+    if (r.tick >= dl.t) {
+      // 崩れる足場: 足場ごと落ちて、下で通った足場に乗る（崩れた足場はこの挑戦のあいだ戻らない）
+      const x = posOn(st, r.f, r.dx, dl.t);
+      r.gone |= 1 << r.f;
+      r.drop = { x0: x, y0: r.f, t0: dl.t, res: fall(st, x, r.f, dl.t, r.gone, dropWidths(st, r.f, 0, 0)), crumble: true, wait: dl.t - r.arrive };
+      r.state = 'drop';
+      FX.miss();
+      return;
+    }
     r.tick++;
     return;
   }
@@ -317,16 +326,29 @@ function stepTick() {
     const j = r.jump, k = r.tick - j.t0;
     if (!j.kind && k >= HOLD) { j.kind = pressing && pid === j.pid ? 2 : 1; if (j.kind === 2) FX.blip(r.f * 2 + 7); }
     const res = j.kind === 2 ? j.r2 : j.r1; // 決まる前は1段と同じ動き
-    if (!res.ok && res.reason === 'saw' && r.tick >= res.at && (j.kind || res.at - j.t0 <= HOLD)) { r.taps.push([j.t0, j.kind || 1]); die('saw', res.at); return; }
+    if (!res.ok && !res.drop && r.tick >= res.at && (j.kind || res.at - j.t0 <= HOLD)) { r.taps.push([j.t0, j.kind || 1]); die('saw', res.at); return; }
     if (j.kind && k >= (j.kind === 2 ? J2 : J1)) {
       r.taps.push([j.t0, j.kind]);
-      if (!res.ok) { die('miss', res.at); return; }
+      // 狙った足場に乗れなかった: そこから落ちて、途中で通った足場に乗る
+      if (res.drop) { r.drop = { ...res.drop, res, wait: j.wait }; r.jump = null; r.state = 'drop'; FX.miss(); return; }
       r.f = res.f; r.dx = res.dx; r.arrive = r.tick; r.landW = res.w; r.jump = null;
       // 時間切れのあとに最上階に着いてもクリアにしない（サーバーの simulate と同じ）
       if (r.f === st.floors) { if (r.tick > st.limit) die('time', st.limit); else won(); return; }
       r.state = 'stand';
       FX.coin();
     }
+    return;
+  }
+  if (r.state === 'drop') {
+    r.tick++;
+    const res = r.drop.res;
+    if (!res.ok) { if (r.tick >= res.at) die('saw', res.at); return; }
+    if (r.tick < res.t) return;
+    r.f = res.f; r.dx = res.dx; r.arrive = r.tick; r.landW = res.w;
+    // 着いたときにもう時間切れなら終わり（サーバーの simulate と同じ）
+    if (r.tick > st.limit) { die('time', st.limit); return; }
+    r.drop = null; r.state = 'stand';
+    FX.bump();
     return;
   }
   // 落ちた・クリアしたあと
@@ -338,6 +360,9 @@ function stepTick() {
 // at: サーバーの simulate が返す tick と同じ値（通しの合計を合わせる）
 function die(reason, at = run.tick) {
   const r = run, p = where();
+  // 崩れて落ちた途中で終わったときは、サーバーの simulate がその落下まで進めるよう、崩れたあとの入力を1つ足す
+  if (r.drop && r.drop.crumble) r.taps.push([r.drop.t0 + 1, 1]);
+  r.drop = null;
   r.state = 'dead'; r.reason = reason; r.endTick = at; r.endWait = mode === 'run' ? RESPAWN : 50;
   r.fall = { x: p.x, y: p.y * GAP, vy: reason === 'saw' ? -4 : 0 };
   r.jump = null;
@@ -372,6 +397,7 @@ function after() {
 function where() {
   const r = run, st = r.st;
   if (r.fall) return { x: r.fall.x, y: r.fall.y / GAP };
+  if (r.drop) { const d = r.drop; return fallPos(st, d.x0, d.y0, d.t0, r.tick - d.t0); }
   if (r.jump) {
     const j = r.jump, p = jumpX(st, r.f, j.x0, j.t0, r.tick - j.t0, j.kind || 1);
     return { x: p.x, y: r.f + p.y };
@@ -475,7 +501,7 @@ function shownWidth(i) {
   if (i === 0) return W;
   if (i === r.f) return r.landW;
   if (i < r.f) return st.list[i].width;
-  const wait = r.jump ? r.jump.wait : r.state === 'stand' ? r.tick - r.arrive : 0;
+  const wait = r.jump ? r.jump.wait : r.drop ? r.drop.wait : r.state === 'stand' ? r.tick - r.arrive : 0;
   if (i === r.f + 1) return landWidth(st, i, wait, 1);
   if (i === r.f + 2) return landWidth(st, i, wait, 2);
   return landWidth(st, i, 0, 1);
@@ -515,6 +541,7 @@ function draw() {
     }
     // 足場
     if (i === 0) { g.fillStyle = '#3a434e'; g.fillRect(0, y, W, 8); continue; }
+    if (r.gone & (1 << i)) continue; // 崩れて落ちた足場
     let x = platX(st, i, t);
     const w = shownWidth(i), full = f.width;
     const color = i === st.floors ? '#fde047' : f.crumble ? '#fb923c' : '#38bdf8';
