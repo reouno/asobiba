@@ -68,6 +68,7 @@
     <div class="rows" id="levels"></div>
     <p class="note" id="more"></p>
     <p class="note" id="rate" hidden></p>
+    <p class="note">No account needed. Your runs are saved under a random ID kept on this device, along with the site that sent you here.</p>
   </div>
 </section>
 
@@ -101,7 +102,20 @@ import { W, GAP, PR, TPS, V0, TMIN, TMAX, RESPAWN, RUN_LEVELS, INTRO, level, pla
 
 const H = 640;
 const $ = (id) => document.getElementById(id);
-const API = '/api/uncleared';
+// ほかのサイト（CrazyGames など）に置くときは、包む手順（scripts/uncleared/bundle.mjs）が HOME と SRC を入れる。
+// 記録はいつも asobiba のサーバーに送る
+const HOME = window.UNCLEARED_HOME || '';
+const API = HOME + '/api/uncleared';
+// どこから来たか（利用状況を場ごとに分けるため）。?src= > 包んだときの場 > 前のページのホスト > direct
+function source() {
+  let s = null;
+  try { s = new URLSearchParams(location.search).get('src'); } catch (e) {}
+  if (!s) s = window.UNCLEARED_SRC || null;
+  if (!s) { try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname) s = h.replace(/^www\./, ''); } catch (e) {} }
+  s = String(s || 'direct').toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 40);
+  return s || 'direct';
+}
+const SRC = source();
 
 // ---- 自分の番号（端末に覚える。名前はサーバーが付ける） ----
 function playerId() {
@@ -136,7 +150,7 @@ async function load() {
   $('err').hidden = true;
   try {
     if (!LV) LV = await (await fetch('levels.json')).json();
-    const r = await fetch(`${API}/list?player=${ME}`, { cache: 'no-store' });
+    const r = await fetch(`${API}/list?player=${ME}&src=${encodeURIComponent(SRC)}`, { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     data = await r.json();
   } catch (e) {
@@ -148,15 +162,15 @@ async function load() {
 }
 
 function renderList() {
-  const h = data.human;
-  $('lead').textContent = h ? `A bot has cleared ${data.ai.levels} levels. The furthest any human has got is level ${h.level} (${h.by}).`
-    : `A bot has cleared ${data.ai.levels} levels. No human has cleared level 1 yet.`;
+  const h = data.furthest;
+  $('lead').textContent = h ? `A bot has cleared ${data.ai.levels} levels. The furthest anyone has got is level ${h.level} (${h.by}).`
+    : `A bot has cleared ${data.ai.levels} levels. Nobody has cleared level 1 yet.`;
   $('me').textContent = `You are ${data.me.name}.`;
   $('body').hidden = false;
   const rt = $('runTimes'); rt.textContent = '';
   const add = (box, k, v, cls) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls; box.append(dt, dd); };
   add(rt, 'Bot', fmt(data.run.ai));
-  add(rt, 'Human record', data.run.best ? `${fmt(data.run.best.ticks)} (${data.run.best.by})` : 'None yet');
+  add(rt, 'Record', data.run.best ? `${fmt(data.run.best.ticks)} (${data.run.best.by})` : 'None yet');
   add(rt, 'You', data.run.mine ? fmt(data.run.mine.ticks) : 'Not finished yet');
   const box = $('levels'); box.textContent = '';
   for (const l of data.levels) {
@@ -167,7 +181,7 @@ function renderList() {
     name.textContent = `Level ${l.n}`;
     const sub = document.createElement('small');
     // 1つずつ別の要素にして、日本語に差し替えやすくする
-    [`Bot ${fmt(l.ai, true)}`, l.best ? `Record ${fmt(l.best.ticks, true)}` : 'No human clear yet', l.mine != null ? `You ${fmt(l.mine, true)}` : ''].filter(Boolean)
+    [`Bot ${fmt(l.ai, true)}`, l.best ? `Record ${fmt(l.best.ticks, true)}` : 'No clears yet', l.mine != null ? `You ${fmt(l.mine, true)}` : ''].filter(Boolean)
       .forEach((x, i) => { if (i) sub.append(' · '); const sp = document.createElement('span'); sp.textContent = x; sub.append(sp); });
     left.append(name, sub);
     const chip = document.createElement('span');
@@ -181,7 +195,7 @@ function renderList() {
   $('more').textContent = `Clear a level to open the next one. The bot has cleared every level up to ${data.ai.levels}.`;
   const tot = data.totals;
   $('rate').hidden = !tot || !tot.attempts;
-  if (tot && tot.attempts) $('rate').textContent = `Human clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} of ${tot.attempts} tries cleared)`;
+  if (tot && tot.attempts) $('rate').textContent = `Clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} of ${tot.attempts} tries cleared)`;
 }
 // 小さい率も 0% に丸めない
 function pct(x) { const v = Math.round(x * 1000) / 10; return (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1)) + '%'; }
@@ -446,11 +460,11 @@ function showResult() {
   }
   if (mode === 'run') {
     $('r-title').textContent = `Full run ${fmt(rep.total)}`;
-    $('r-text').textContent = rep.record ? 'New human record.' : rep.prev == null || rep.total < rep.prev ? 'New personal best.' : '';
+    $('r-text').textContent = rep.record ? 'New record.' : rep.prev == null || rep.total < rep.prev ? 'New personal best.' : '';
     $('r-text').className = rep.record || rep.prev == null || rep.total < rep.prev ? 'good' : '';
     if (rep.prev != null) add('Your best before', `${fmt(rep.prev)} (${diff(rep.total - rep.prev)})`);
     add('Bot', `${fmt(rep.ai)} (${diff(rep.total - rep.ai)})`);
-    if (rep.best) add('Human record', `${fmt(rep.best.ticks)} (${rep.best.by})`);
+    if (rep.best) add('Record', `${fmt(rep.best.ticks)} (${rep.best.by})`);
     add('Restarts', String(full.deaths));
     btn('Run again', startRun, true);
     btn('All levels', toList);
@@ -461,11 +475,11 @@ function showResult() {
     const t = rep.result.ticks;
     $('r-title').textContent = `Level ${r.n}: ${fmt(t, true)}`;
     const pb = rep.prev == null || t < rep.prev;
-    $('r-text').textContent = rep.record ? 'New human record.' : pb ? (rep.prev == null ? 'Cleared.' : 'New personal best.') : '';
+    $('r-text').textContent = rep.record ? 'New record.' : pb ? (rep.prev == null ? 'Cleared.' : 'New personal best.') : '';
     $('r-text').className = rep.record || (pb && rep.prev != null) ? 'good' : '';
     if (rep.prev != null) add('Your best before', `${fmt(rep.prev, true)} (${diff(t - rep.prev)})`);
     add('Bot', `${fmt(rep.ai, true)} (${diff(t - rep.ai)})`);
-    if (rep.best) add('Human record', `${fmt(rep.best.ticks, true)} (${rep.best.by})`);
+    if (rep.best) add('Record', `${fmt(rep.best.ticks, true)} (${rep.best.by})`);
   } else {
     // 階は上の表示と同じ数え方（目指していた階）。足場ごと落ちたときだけ、崩れた足場の階
     $('r-title').textContent = `${why(r)} on floor ${r.lostCrumble ? r.endFloor : Math.min((r.endFloor ?? r.f) + 1, st.floors)} of ${st.floors}`;

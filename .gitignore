@@ -5,3 +5,4 @@ dist/
 public/play/
 .env
 .dev.vars
+dist-bundles/
