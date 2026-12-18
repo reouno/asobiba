@@ -263,7 +263,7 @@ function begin(n, ready) {
   const st = stOf(n);
   run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
-    fx: { jumpAt: -99, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, flash: null, trail: [], ahead: false, freeze: 0 } };
+    fx: { landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, flash: null, trail: [], ahead: false, freeze: 0 } };
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
   if (ready) FX.count(false);
@@ -302,7 +302,7 @@ function press() {
   r.air = { a: airStart(posOn(r.st, r.f, r.dx, t), r.f, V0, TMAX), t0: t, from: r.f, wait: t - r.arrive,
     widthOf: widthsFrom(r.st, r.f, r.landW, t - r.arrive), pid, held: true };
   r.state = 'air';
-  if (NEW) { r.fx.jumpAt = t; SND.hop(r.f); } else FX.blip(r.f * 2);
+  if (NEW) SND.hop(r.f); else FX.blip(r.f * 2);
 }
 // 押していた長さ（入力として送る値）。離していなければ、ここまで力がかかった長さ
 function holdOf(A) { return A.held ? burnOf(A.a.k) : A.a.burn; }
@@ -596,14 +596,16 @@ function drawGhost(gh, q, sy, t) {
   g.beginPath(); g.arc(x, y, PR - 1, 0, Math.PI * 2); g.stroke();
   g.fillStyle = 'rgba(253,224,71,.85)'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
 }
-// ボットより高い所に出た瞬間（同じ時刻で）、ボットの影から輪を出して小さく鳴らす
+// ボットより上の階に着いた瞬間（同じ時刻で）、ボットの影から輪を出して小さく鳴らす
 function overtake(r, p, sy, t) {
   const X = r.fx, bot = r.ghosts.find((gh) => gh.label === 'Bot');
   if (!bot || r.state === 'ready' || t < 10) return;
   const q = tracePos(r.st, bot.segs, t);
   if (!q || q.done) { X.ahead = false; return; }
-  const ahead = p.y > q.y + 0.05;
-  if (ahead && !X.ahead && r.state !== 'dead') { X.rings.push({ x: q.x, y: q.y * GAP, t: 0, c: '253,224,71', max: 40, w: 2 }); SND.pass(); }
+  // 空中は数えない（跳んだだけで外すこともある）。足場に着いて、ボットより上の階にいるときだけ「抜いた」
+  if (r.state !== 'stand') return;
+  const ahead = r.f > q.y + 0.05;
+  if (ahead && !X.ahead) { X.rings.push({ x: q.x, y: q.y * GAP, t: 0, c: '253,224,71', max: 40, w: 2 }); SND.pass(); }
   X.ahead = ahead;
 }
 function drawParts(X, sy) {
