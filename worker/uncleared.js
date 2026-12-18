@@ -63,7 +63,7 @@ export async function handleUncleared(request, env, url) {
 }
 const SRC = /^[a-z0-9.-]{1,40}$/;
 // /stats で場ごとに分けて見せる場。ほかは other にまとめる（だれでも好きな名前を送れるので）
-const KNOWN_SRC = /^(direct|crazygames|itch|newgrounds|asobiba|(old\.|m\.)?reddit\.com|x\.com|t\.co|twitter\.com|news\.ycombinator\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com)$/;
+const KNOWN_SRC = /^(before-tracking|direct|crazygames|itch|newgrounds|asobiba|(old\.|m\.)?reddit\.com|x\.com|t\.co|twitter\.com|news\.ycombinator\.com|google|bing\.com|duckduckgo\.com)$/;
 const VISIT_GAP = 30 * 60 * 1000; // 30 分あいたら別の回として数える
 
 export class StageLab extends DurableObject {
@@ -94,6 +94,8 @@ export class StageLab extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS lv_open (player INTEGER PRIMARY KEY, at INTEGER)`);
     // 利用状況（2026-12-19〜）: 最初に来た場と、一覧を開いた回
     if (!this.sql.exec('PRAGMA table_info(players)').toArray().some((c) => c.name === 'src')) this.sql.exec('ALTER TABLE players ADD COLUMN src TEXT');
+    // 数え始める前からいた人（作り手の試しなど）は、あとで来ても direct に混ぜない
+    if (!this.meta('srcMarked', false)) { this.sql.exec("UPDATE players SET src = 'before-tracking' WHERE src IS NULL"); this.setMeta('srcMarked', true); }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER, src TEXT, at INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS visits_player ON visits (player, at)');
   }
@@ -164,8 +166,7 @@ export class StageLab extends DurableObject {
       const tot = this.one('SELECT COUNT(*) n, COALESCE(SUM(cleared), 0) c FROM lv_attempts');
       return json({
         me: { name: name(p.num), top: myTop },
-        // human は前の版の画面のため、1回のデプロイの間だけ残す（次の変更で消す）
-        ai: { levels: N }, furthest, human: furthest,
+        ai: { levels: N }, furthest,
         levels, run: { levels: RUN_LEVELS, ai: AI_RUN, best: this.runRecord(), mine: this.myRun(p.num) },
         totals: { attempts: tot.n, clears: tot.c },
       });
@@ -264,7 +265,8 @@ export class StageLab extends DurableObject {
     const topOf = new Map(this.sql.exec('SELECT player, MAX(level) n FROM lv_best GROUP BY player').toArray().map((r) => [r.player, r.n]));
     const bySource = {};
     for (const p of this.sql.exec('SELECT num, src FROM players').toArray()) {
-      const k = p.src == null ? 'before-tracking' : KNOWN_SRC.test(p.src) ? p.src : 'other';
+      const s = p.src && /^google\./.test(p.src) ? 'google' : p.src;
+      const k = s == null ? 'before-tracking' : KNOWN_SRC.test(s) ? s : 'other';
       const b = bySource[k] || (bySource[k] = { visitors: 0, played: 0, days: { 1: 0, 2: 0, '3-6': 0, '7+': 0 } });
       b.visitors++;
       if (played.has(p.num)) b.played++;
