@@ -335,10 +335,14 @@ function stepTick() {
       if (!A.missed && !A.crumble && a.vy < 0 && Math.ceil(a.py) - 1 >= Math.max(1, Math.ceil(a.y))) { A.missed = true; FX.miss(); }
       return;
     }
-    if (!A.crumble) r.taps.push([A.t0, holdOf(A)]);
+    const over = r.tick > st.limit || res === 0;
+    // 崩れて落ちた先で終わるときは、サーバーの simulate がその落下まで進めるよう、崩れたあとの入力を1つ足す
+    if (!A.crumble) r.taps.push([A.t0, holdOf(A)]); else if (over) r.taps.push([A.t0 + 1, 1]);
     r.f = res; r.dx = a.x - posOn(st, res, 0, r.tick); r.arrive = r.tick; r.landW = A.widthOf(res); r.air = null;
     // 時間切れのあとに着いたら終わり。最上階でもクリアにしない（サーバーの simulate と同じ）
     if (r.tick > st.limit) { die('time', st.limit); return; }
+    // 地面に落ちたら終わり（結果には落ちる前の階を出す）
+    if (res === 0) { r.endFloor = A.from; r.lostCrumble = !!A.crumble; die('ground'); return; }
     if (r.f === st.floors) { won(); return; }
     r.state = 'stand';
     if (r.f > A.from) FX.coin(); else FX.bump();
@@ -420,6 +424,7 @@ async function submitRun() {
 
 // ---- 結果 ----
 const WHY = { saw: 'Hit a saw', time: 'Out of time' };
+const why = (r) => (r.reason === 'ground' ? (r.lostCrumble ? 'The platform fell' : 'Missed the platform') : WHY[r.reason] || 'Out');
 function showResult() {
   const r = run;
   r.shown = true;
@@ -462,7 +467,7 @@ function showResult() {
     add('Bot', `${fmt(rep.ai, true)} (${diff(t - rep.ai)})`);
     if (rep.best) add('Human record', `${fmt(rep.best.ticks, true)} (${rep.best.by})`);
   } else {
-    $('r-title').textContent = `${WHY[r.reason] || 'Out'} on floor ${Math.min(r.f + 1, st.floors)} of ${st.floors}`;
+    $('r-title').textContent = `${why(r)} on floor ${Math.min((r.endFloor ?? r.f) + 1, st.floors)} of ${st.floors}`;
     $('r-text').textContent = ''; $('r-text').className = '';
     add('Bot', fmt(rep.ai, true));
     if (rep.prev != null) add('Your best', fmt(rep.prev, true));
