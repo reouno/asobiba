@@ -4,12 +4,14 @@
  *   レベルの中身と AI の手順は games/uncleared/levels.json（scripts/uncleared/levels.mjs で作る）。サーバーは作らない。
  *   クリアの申告は信じず、送られた入力（押した tick と押していた長さ）でレベルを動かし直して確かめる（games/uncleared/sim.js を共用）。
  *
- *   GET  /api/uncleared/list?player=<id>       レベルごとの AI・人の最速・自分の最速、通しの部門、自分の名前
+ *   GET  /api/uncleared/list?player=<id>&src=<場>  レベルごとの AI・最速・自分の最速、通しの部門、自分の名前。開いた回（visits）と来た場も残す
  *   POST /api/uncleared/attempt { player, level, taps }   1レベルの挑戦1回。結果と記録を返す
  *   POST /api/uncleared/start   { player }                 通しの部門を始めた（終わりの申告が速すぎないかの確かめに使う）
  *   POST /api/uncleared/run     { player, attempts }       通しの部門を終えた。attempts: [{ n, taps }]（やり直した回も全部）
  *   GET  /api/uncleared/ghost?player=<id>&level=<n>     自分の最速の手順（ゴースト用）
- *   GET  /api/uncleared/stats   試験の数字（人を特定するものは返さない）
+ *   GET  /api/uncleared/stats   試験の数字（人を特定するものは返さない）。場ごとの人数・遊んだ割合・戻った日数、どこで止まったか、レベルごとの数字
+ *
+ *   ほかのサイト（CrazyGames、itch.io、Newgrounds）に置いたゲームからの読み書きは、OFFSITE のホストだけ受ける（CORS）
  *
  *   前の版（ステージが子を生む案）の表 stages / attempts は消さずに残している（もう読まない）。
  *   動きの決まり（RULES）を変えたときは、前の決まりの記録の表を名前を変えて残し（lv_best_r1 など）、記録を数え直す。
@@ -34,13 +36,35 @@ const name = (num) => 'Player #' + num;
 const RULES = 3;
 const RECORD_TABLES = ['lv_attempts', 'lv_best', 'lv_runs'];
 
+// ゲームを置いてよいほかのサイト（ゲームのファイルが配られるホスト）。ここにないサイトからは読み書きさせない
+const OFFSITE = /(^|\.)(crazygames\.com|itch\.zone|ungrounded\.net|newgrounds\.com)$/;
+
 export async function handleUncleared(request, env, url) {
-  // 他サイトから書き込ませない（Origin がある場合は同じホストだけ）
+  // Origin がある場合は、同じホストか OFFSITE だけ
   const origin = request.headers.get('Origin');
-  if (origin) { try { if (new URL(origin).host !== url.host) return json({ error: 'forbidden' }, 403); } catch (e) { return json({ error: 'forbidden' }, 403); } }
+  let cors = null;
+  if (origin) {
+    let host = '';
+    try { host = new URL(origin).hostname; if (new URL(origin).protocol !== 'https:' && host !== url.hostname) host = ''; } catch (e) {}
+    if (!host) return json({ error: 'forbidden' }, 403);
+    if (new URL(origin).host !== url.host) {
+      if (!OFFSITE.test(host)) return json({ error: 'forbidden' }, 403);
+      cors = { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type',
+        'access-control-max-age': '86400', vary: 'Origin' };
+    }
+  }
+  if (request.method === 'OPTIONS') return new Response(null, { status: cors ? 204 : 405, headers: cors || {} });
   const stub = env.LAB.get(env.LAB.idFromName('lab-1'));
-  return stub.fetch(new Request('https://lab' + url.pathname.replace('/api/uncleared', '') + url.search, request));
+  const res = await stub.fetch(new Request('https://lab' + url.pathname.replace('/api/uncleared', '') + url.search, request));
+  if (!cors) return res;
+  const h = new Headers(res.headers);
+  for (const k in cors) h.set(k, cors[k]);
+  return new Response(res.body, { status: res.status, headers: h });
 }
+const SRC = /^[a-z0-9.-]{1,40}$/;
+// /stats で場ごとに分けて見せる場。ほかは other にまとめる（だれでも好きな名前を送れるので）
+const KNOWN_SRC = /^(direct|crazygames|itch|newgrounds|asobiba|(old\.|m\.)?reddit\.com|x\.com|t\.co|twitter\.com|news\.ycombinator\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com)$/;
+const VISIT_GAP = 30 * 60 * 1000; // 30 分あいたら別の回として数える
 
 export class StageLab extends DurableObject {
   constructor(ctx, env) {
@@ -68,6 +92,10 @@ export class StageLab extends DurableObject {
     this.sql.exec('CREATE INDEX IF NOT EXISTS lv_best_level ON lv_best (level, ticks)');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS lv_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER, ticks INTEGER, splits TEXT, tries INTEGER, at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS lv_open (player INTEGER PRIMARY KEY, at INTEGER)`);
+    // 利用状況（2026-12-19〜）: 最初に来た場と、一覧を開いた回
+    if (!this.sql.exec('PRAGMA table_info(players)').toArray().some((c) => c.name === 'src')) this.sql.exec('ALTER TABLE players ADD COLUMN src TEXT');
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER, src TEXT, at INTEGER)`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS visits_player ON visits (player, at)');
   }
 
   meta(k, d) { const r = this.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r ? JSON.parse(r.v) : d; }
@@ -122,6 +150,8 @@ export class StageLab extends DurableObject {
       if (!ID.test(id)) return json({ error: 'bad player' }, 400);
       const p = this.player(id, now);
       this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
+      const src = (url.searchParams.get('src') || '').toLowerCase();
+      this.visit(p, SRC.test(src) ? src : 'direct', now);
       const myTop = this.opened(p.num);
       const show = Math.min(N, Math.max(myTop + 3, 5));
       const recs = new Map(this.sql.exec(`SELECT b.level, b.player, b.ticks FROM lv_best b
@@ -130,10 +160,12 @@ export class StageLab extends DurableObject {
       const mine = new Map(this.sql.exec('SELECT level, ticks FROM lv_best WHERE player = ?', p.num).toArray().map((r) => [r.level, r.ticks]));
       const levels = LEVELS.levels.slice(0, show).map((l) => ({ n: l.n, floors: l.floors, ai: l.ai.ticks, best: recs.get(l.n) || null, mine: mine.get(l.n) ?? null, open: l.n <= myTop + 1 }));
       const hTop = this.one('SELECT level, player FROM lv_best ORDER BY level DESC, at LIMIT 1');
+      const furthest = hTop.level ? { level: hTop.level, by: name(hTop.player) } : null;
       const tot = this.one('SELECT COUNT(*) n, COALESCE(SUM(cleared), 0) c FROM lv_attempts');
       return json({
         me: { name: name(p.num), top: myTop },
-        ai: { levels: N }, human: hTop.level ? { level: hTop.level, by: name(hTop.player) } : null,
+        // human は前の版の画面のため、1回のデプロイの間だけ残す（次の変更で消す）
+        ai: { levels: N }, furthest, human: furthest,
         levels, run: { levels: RUN_LEVELS, ai: AI_RUN, best: this.runRecord(), mine: this.myRun(p.num) },
         totals: { attempts: tot.n, clears: tot.c },
       });
@@ -201,6 +233,13 @@ export class StageLab extends DurableObject {
     return json({ error: 'not found' }, 404);
   }
 
+  /** 開いた回を残す。前の回から 30 分たっていなければ同じ回。最初の場は人ごとに1つ */
+  visit(p, src, now) {
+    if (p.src == null) this.sql.exec('UPDATE players SET src = ? WHERE id = ?', src, p.id);
+    const last = this.one('SELECT at FROM visits WHERE player = ? ORDER BY at DESC LIMIT 1', p.num).at;
+    if (!last || now - last >= VISIT_GAP) this.sql.exec('INSERT INTO visits (player, src, at) VALUES (?, ?, ?)', p.num, src, now);
+  }
+
   /** 試験の数字。「もう1回」= 結果のあと 10 分以内に同じ人が次の挑戦をしたか */
   stats() {
     const tot = this.one('SELECT COUNT(*) n, COALESCE(SUM(cleared), 0) c FROM lv_attempts');
@@ -216,12 +255,36 @@ export class StageLab extends DurableObject {
         (SELECT b.ticks FROM lv_attempts b WHERE b.player = a.player AND b.level = a.level AND b.cleared = 1 ORDER BY b.id LIMIT 1) first
       FROM lv_attempts a WHERE a.cleared = 1 GROUP BY a.player, a.level HAVING n >= 2`).toArray();
     const ratios = pairs.map((r) => r.best / r.first).sort((x, y) => x - y);
+    // 利用状況: 場ごとに、来た人、遊んだ人、何日来たか（一覧を開いた日と挑戦した日。UTC の日）
+    const DAY = 86400000;
+    const dayRows = this.sql.exec(`SELECT player, COUNT(DISTINCT d) n FROM (SELECT player, CAST(at / ${DAY} AS INTEGER) d FROM visits
+      UNION SELECT player, CAST(at / ${DAY} AS INTEGER) d FROM lv_attempts) GROUP BY player`).toArray();
+    const daysOf = new Map(dayRows.map((r) => [r.player, r.n]));
+    const played = new Set(this.sql.exec('SELECT DISTINCT player FROM lv_attempts').toArray().map((r) => r.player));
+    const topOf = new Map(this.sql.exec('SELECT player, MAX(level) n FROM lv_best GROUP BY player').toArray().map((r) => [r.player, r.n]));
+    const bySource = {};
+    for (const p of this.sql.exec('SELECT num, src FROM players').toArray()) {
+      const k = p.src == null ? 'before-tracking' : KNOWN_SRC.test(p.src) ? p.src : 'other';
+      const b = bySource[k] || (bySource[k] = { visitors: 0, played: 0, days: { 1: 0, 2: 0, '3-6': 0, '7+': 0 } });
+      b.visitors++;
+      if (played.has(p.num)) b.played++;
+      const d = daysOf.get(p.num) || 1;
+      b.days[d >= 7 ? '7+' : d >= 3 ? '3-6' : d]++;
+    }
+    // どこで止まったか: 遊んだ人ごとの、クリアしたいちばん先のレベル（0 = 1つもクリアしていない）
+    const stopAt = {};
+    for (const n of played) { const t = topOf.get(n) || 0; stopAt[t] = (stopAt[t] || 0) + 1; }
+    // レベルごと: 挑戦、クリア、遊んだ人、最速と bot の比（1 より大きいほど bot より遅い）
+    const perLevel = this.sql.exec(`SELECT level, COUNT(*) attempts, SUM(cleared) clears, COUNT(DISTINCT player) players FROM lv_attempts GROUP BY level ORDER BY level`).toArray()
+      .map((r) => { const rec = this.record(r.level), ai = LEVELS.levels[r.level - 1].ai.ticks;
+        return { level: r.level, attempts: r.attempts, clears: r.clears, players: r.players, record: rec ? rec.ticks : null, bot: ai, recordOverBot: rec ? rec.ticks / ai : null }; });
     return {
-      ai: { levels: N, run: AI_RUN }, humanTop: top,
+      ai: { levels: N, run: AI_RUN }, furthestTop: top,
       attempts: tot.n, clearRate: tot.n ? tot.c / tot.n : null, players,
       againRate: again.n ? again.again / again.n : null,
       runs: { count: runs.n, players: runs.p, best: runs.best || null }, mostDays: days,
       personalBest: { pairs: ratios.length, medianBestOverFirst: ratios.length ? ratios[Math.floor(ratios.length / 2)] : null },
+      bySource, stopAt, perLevel,
     };
   }
 }
