@@ -2,7 +2,7 @@
  * /api/uncleared … 試作「Uncleared」（AI が先にクリアしたレベルを、人がタイムで追う）のサーバー。
  *   記録は1つの Durable Object（SQLite 版。Workers Free の範囲）に置く。
  *   レベルの中身と AI の手順は games/uncleared/levels.json（scripts/uncleared/levels.mjs で作る）。サーバーは作らない。
- *   クリアの申告は信じず、送られた入力（跳んだ tick と1段か2段か）でレベルを動かし直して確かめる（games/uncleared/sim.js を共用）。
+ *   クリアの申告は信じず、送られた入力（押した tick と押していた長さ）でレベルを動かし直して確かめる（games/uncleared/sim.js を共用）。
  *
  *   GET  /api/uncleared/list?player=<id>       レベルごとの AI・人の最速・自分の最速、通しの部門、自分の名前
  *   POST /api/uncleared/attempt { player, level, taps }   1レベルの挑戦1回。結果と記録を返す
@@ -12,6 +12,8 @@
  *   GET  /api/uncleared/stats   試験の数字（人を特定するものは返さない）
  *
  *   前の版（ステージが子を生む案）の表 stages / attempts は消さずに残している（もう読まない）。
+ *   動きの決まり（RULES）を変えたときは、前の決まりの記録の表を名前を変えて残し（lv_best_r1 など）、記録を数え直す。
+ *   前の決まりのタイムとは比べられないため。開いたレベル（どこまで遊べるか）だけは前の記録からも引き継ぐ。
  */
 import { DurableObject } from 'cloudflare:workers';
 import { level, simulate, validTaps, runTime, RUN_LEVELS } from '../games/uncleared/sim.js';
@@ -28,6 +30,9 @@ function stOf(n) {
   return stCache.get(n);
 }
 const name = (num) => 'Player #' + num;
+// 動きの決まりの版。1 = 作りものの跳び上がり、2 = 押している間の力と重力（2026-12-18）
+const RULES = 2;
+const RECORD_TABLES = ['lv_attempts', 'lv_best', 'lv_runs'];
 
 export async function handleUncleared(request, env, url) {
   // 他サイトから書き込ませない（Origin がある場合は同じホストだけ）
@@ -43,6 +48,19 @@ export class StageLab extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, num INTEGER, mode TEXT, created_at INTEGER, last_at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`);
+    // 動きの決まりが変わったら、前の記録の表を残したまま脇へ置く（索引の名前がぶつからないよう索引は消す）
+    const rules = this.meta('rules', 1);
+    if (rules < RULES) {
+      const has = (t) => this.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", t).toArray().length > 0;
+      if (has('lv_best')) {
+        this.sql.exec('DROP INDEX IF EXISTS lv_attempts_player');
+        this.sql.exec('DROP INDEX IF EXISTS lv_best_level');
+        for (const t of RECORD_TABLES) if (has(t)) this.sql.exec(`ALTER TABLE ${t} RENAME TO ${t}_r${rules}`);
+        this.sql.exec('DROP TABLE IF EXISTS lv_open');
+        this.setMeta('archives', this.meta('archives', []).concat([`lv_best_r${rules}`]));
+      }
+      this.setMeta('rules', RULES);
+    }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS lv_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER, level INTEGER, mode TEXT,
       cleared INTEGER, floor INTEGER, reason TEXT, ticks INTEGER, at INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS lv_attempts_player ON lv_attempts (player, at)');
@@ -68,6 +86,12 @@ export class StageLab extends DurableObject {
   }
   /** 自分がクリアしたいちばん先のレベル（0 = まだ） */
   top(num) { return this.one('SELECT COALESCE(MAX(level), 0) n FROM lv_best WHERE player = ?', num).n; }
+  /** 開いているレベルの先頭（前の決まりでクリアしたレベルも開いたままにする） */
+  opened(num) {
+    let n = this.top(num);
+    for (const t of this.meta('archives', [])) n = Math.max(n, this.one(`SELECT COALESCE(MAX(level), 0) n FROM ${t} WHERE player = ?`, num).n);
+    return n;
+  }
   /** レベル n の人の最速 */
   record(n) {
     const r = this.one('SELECT player, ticks FROM lv_best WHERE level = ? ORDER BY ticks, at LIMIT 1', n);
@@ -98,7 +122,7 @@ export class StageLab extends DurableObject {
       if (!ID.test(id)) return json({ error: 'bad player' }, 400);
       const p = this.player(id, now);
       this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
-      const myTop = this.top(p.num);
+      const myTop = this.opened(p.num);
       const show = Math.min(N, Math.max(myTop + 3, 5));
       const recs = new Map(this.sql.exec(`SELECT b.level, b.player, b.ticks FROM lv_best b
         WHERE b.level <= ? AND b.ticks = (SELECT MIN(ticks) FROM lv_best c WHERE c.level = b.level) GROUP BY b.level`, show).toArray()
@@ -120,7 +144,7 @@ export class StageLab extends DurableObject {
       const st = stOf(b.level);
       if (!st) return json({ error: 'no level' }, 404);
       const p = this.player(b.player, now);
-      if (b.level > this.top(p.num) + 1) return json({ error: 'locked' }, 403);
+      if (b.level > this.opened(p.num) + 1) return json({ error: 'locked' }, 403);
       const res = simulate(st, b.taps);
       // 前の記録（または一覧を開いたとき）から、そのプレイにかかる時間も経っていないクリアは受けない
       if (res.cleared && now - (p.last_at || 0) < res.ticks * (1000 / 60) * 0.7) return json({ error: 'too fast' }, 429);

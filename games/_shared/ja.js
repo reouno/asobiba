@@ -282,7 +282,7 @@ const DICT = {
   'Clear the level before this one first.': '先に1つ前のレベルをクリアして。',
   "Couldn't save this run. The server didn't answer.": '記録を残せなかった。サーバーから返事がない。',
   'Tap to jump. The longer you wait, the wider the platform above gets.': 'タップで跳ぶ。待つほど上の足場が広がる。',
-  'Hold to jump two floors at once. You land on a smaller platform.': '長押しで2階まとめて跳ぶ。着地する足場は小さくなる。',
+  'Hold longer to go higher. Hold all the way to reach two floors up, onto a smaller platform.': '長く押すほど高く上がる。押しきると2階上まで届く。その足場は小さい。',
   'Wind pushes you sideways while you are in the air.': '跳んでいるあいだ、風で横に流される。',
   "Don't touch the saws.": '丸ノコに触れたら終わり。',
   'Orange platforms fall if you stay on them too long.': 'オレンジの足場は、長く乗っていると落ちる。',
