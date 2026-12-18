@@ -51,7 +51,7 @@
 - ゲームとポータルの連携は `games/_sdk/portal-sdk.js`（postMessage）だけを通す。ポイントやアイテム購入は将来ここに足す
 - 配信: Cloudflare Workers の静的アセット（`wrangler.jsonc` と `wrangler.play.jsonc`）
 - 対戦: `worker/index.js` の Durable Object（SQLite 版で Workers Free の範囲）。ポータル（`wrangler.jsonc`）とゲーム配信（`wrangler.play.jsonc`）の両方の Worker が `/api/*` だけを受け（ほかは静的アセットのまま）、部屋はポータル側の Durable Object に置く。部屋は人がつないでいる間だけ動かし、数に上限を置く。ゲームはページと同じオリジンの `/api/` に WebSocket でつなぐ
-- ほかのサイトに置く（試作の Uncleared だけ）: `npm run bundle:uncleared -- --src <場>` で zip に包む。記録はいつも asobiba の `/api/uncleared` に送り、受けるホストは `worker/uncleared.js` の `OFFSITE` に足したものだけ。利用状況（どの場から来たか、開いた回、何日来たか）は同じサーバーに残し、`/api/uncleared/stats` で人を特定しない数字だけ見る
+- ほかのサイトに置く（試作の Uncleared だけ）: `npm run bundle:uncleared -- --src <crazygames|itch|newgrounds>` で zip に包む。記録はいつも asobiba の `/api/uncleared` に送り、受けるホストは `worker/uncleared.js` の `OFFSITE` に足したものだけ。利用状況（どの場から来たか、開いた回、何日来たか）は同じサーバーに残し、`/api/uncleared/stats` で人を特定しない数字だけ見る
 - DB が必要になったら Supabase
 
 ## 守ること

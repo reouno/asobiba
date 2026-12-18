@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const src = arg('src');
 const home = arg('home', 'https://asobiba.surpassone.workers.dev');
-if (!src || !/^[a-z0-9.-]{1,40}$/.test(src)) { console.error('--src は英小文字・数字・. - で（例: crazygames）'); process.exit(1); }
+// /stats で名前のまま見える場（worker/uncleared.js の KNOWN_SRC）だけ
+if (!['crazygames', 'itch', 'newgrounds'].includes(src)) { console.error('--src は crazygames / itch / newgrounds のどれか'); process.exit(1); }
 let u; try { u = new URL(home); } catch (e) {}
 if (!u || u.protocol !== 'https:' || u.pathname !== '/') { console.error('--home は https://ホスト の形で'); process.exit(1); }
 

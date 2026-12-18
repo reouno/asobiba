@@ -274,7 +274,7 @@ const DICT = {
   'All levels': 'レベル一覧',
   'Try again': 'もう一度',
   'New record.': '最速を更新。',
-  'No account needed. Your runs, when you play and the site that sent you here are stored on our server under a random ID kept on this device.': '登録は要らない。遊んだ記録、遊んだ時刻、どのサイトから来たかを、この端末に置いたランダムな番号でこちらのサーバーに残す。',
+  'No account needed. We keep your runs, play times and the site that sent you here on our server, under a random ID saved on this device.': '登録は要らない。遊んだ記録、遊んだ時刻、どのサイトから来たかを、この端末に置いたランダムな番号でこちらのサーバーに残す。',
   'New personal best.': '自己ベスト更新。',
   'Cleared.': 'クリア。',
   'Back to all levels': 'レベル一覧に戻る',
