@@ -7,8 +7,9 @@
  * 遊び方: ボタン1つ。押すと上へ跳ぶ。長く押すほど高く上がる（いちばん長くて2階ぶん）。
  * 動きはふつうの物理: 押した瞬間に上向きに蹴り出し、押している間は上向きの力がかかり（長さに上限あり）、
  * 力が切れたら重力だけで、なめらかな放物線を描く。上がる途中の足場は下からすり抜け、
- * 下りる途中で上から通った足場（なければいちばん下の地面）に乗る。崩れる足場が落ちたときも同じ動き。
- * 足場は左右に動いている。終わるのは、丸ノコに当たったときと時間切れのときだけ。
+ * 下りる途中で上から通った足場に乗る。崩れる足場が落ちたときも同じ動き。
+ * 足場は左右に動いている。終わるのは、丸ノコに当たったとき、地面（階 0）に落ちたとき、時間切れのとき。
+ * 地面に落ちたら終わり（最初の跳びで外して地面に戻ったときも）。途中の足場に落ちればそこから続く。
  * 上の足場は、今の階に着いてから待つほど広がる（早く跳ぶほど狭い）。2階上の足場はさらに狭い。
  * タイムを競う。レベルが進むと仕掛けが増える（風、丸ノコ、崩れる足場、向きの変わる風、消える足場）。
  */
@@ -264,8 +265,9 @@ export function advance(st, s, tap, h, segs = null) {
     const r = fly(st, airStart(x, s.f, 0, 0), dl.t, gone, widthsFrom(st, s.f, 0, 0));
     if (segs) segs.push({ k: 'air', x0: x, y0: s.f, vy0: 0, burn: 0, t0: dl.t, to: r.ok ? r.t : r.at, dead: !r.ok });
     if (!r.ok) return { s, end: { cleared: false, floor: s.f, ticks: r.at, reason: 'saw' } };
+    const from = s.f;
     s = { f: r.f, dx: r.dx, t: r.t, gone, w: r.w };
-    const e = late(st, s, segs);
+    const e = late(st, s, segs) || ground(s, from, segs);
     if (e) return { s, end: e };
   }
   // 崩れて落ちているあいだに押していた（画面では空中の入力は効かない）
@@ -280,7 +282,13 @@ export function advance(st, s, tap, h, segs = null) {
     if (segs) segs.push({ k: 'stand', f: n.f, dx: n.dx, from: n.t, to: Infinity, done: n.t <= st.limit });
     return { s: n, end: n.t <= st.limit ? { cleared: true, floor: n.f, ticks: n.t, reason: null } : { cleared: false, floor: n.f, ticks: st.limit, reason: 'time' } };
   }
-  return { s: n, end: late(st, n, segs) };
+  return { s: n, end: late(st, n, segs) || ground(n, s.f, segs) };
+}
+// 地面（階 0）に落ちたら終わり。floor は落ちる前に立っていた階
+function ground(s, from, segs) {
+  if (s.f !== 0) return null;
+  if (segs) segs.push({ k: 'stand', f: 0, dx: s.dx, from: s.t, to: s.t, dead: true });
+  return { cleared: false, floor: from, ticks: s.t, reason: 'ground' };
 }
 // 着いたときにもう時間切れなら終わり
 function late(st, s, segs) {
@@ -291,7 +299,7 @@ function late(st, s, segs) {
 
 /**
  * 入力の列でレベルを最初から動かす。空中の間の入力は無視する。
- * 返り値: { cleared, floor（最後に立っていた階）, ticks, reason: 'saw'|'time'|'quit'|null }
+ * 返り値: { cleared, floor（最後に立っていた階）, ticks, reason: 'saw'|'ground'|'time'|'quit'|null }
  * 失敗のときの ticks は終わった tick（通しのタイムに足す）
  */
 export function simulate(st, taps) {

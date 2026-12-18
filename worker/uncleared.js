@@ -30,8 +30,8 @@ function stOf(n) {
   return stCache.get(n);
 }
 const name = (num) => 'Player #' + num;
-// 動きの決まりの版。1 = 作りものの跳び上がり、2 = 押している間の力と重力（2026-12-18）
-const RULES = 2;
+// 動きの決まりの版。1 = 作りものの跳び上がり、2 = 押している間の力と重力、3 = 地面に落ちたら終わり（どちらも 2026-12-18）
+const RULES = 3;
 const RECORD_TABLES = ['lv_attempts', 'lv_best', 'lv_runs'];
 
 export async function handleUncleared(request, env, url) {
