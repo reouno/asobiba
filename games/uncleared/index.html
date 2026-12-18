@@ -117,6 +117,16 @@ function source() {
 }
 const SRC = source();
 
+// ---- 見た目（試作の比べ用）。?look=new で新しい手応えと追う相手の見せ方、?look=old で今の見た目。端末に覚える。
+// 動きの決まり（sim.js）、入力、記録には触れない。描き方と音だけが変わる
+function lookOf() {
+  let v = null;
+  try { v = new URLSearchParams(location.search).get('look'); } catch (e) {}
+  try { if (v === 'new' || v === 'old') localStorage.setItem('uncleared:look', v); else v = localStorage.getItem('uncleared:look'); } catch (e) {}
+  return v === 'new';
+}
+const NEW = lookOf();
+
 // ---- 自分の番号（端末に覚える。名前はサーバーが付ける） ----
 function playerId() {
   let id = null;
@@ -252,7 +262,8 @@ const BEAT = 30, COUNT = BEAT * 2;
 function begin(n, ready) {
   const st = stOf(n);
   run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
-    cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [] };
+    cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
+    fx: { landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, flash: null, trail: [], ahead: false, freeze: 0 } };
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
   if (ready) FX.count(false);
@@ -291,7 +302,7 @@ function press() {
   r.air = { a: airStart(posOn(r.st, r.f, r.dx, t), r.f, V0, TMAX), t0: t, from: r.f, wait: t - r.arrive,
     widthOf: widthsFrom(r.st, r.f, r.landW, t - r.arrive), pid, held: true };
   r.state = 'air';
-  FX.blip(r.f * 2);
+  if (NEW) SND.hop(r.f); else FX.blip(r.f * 2);
 }
 // 押していた長さ（入力として送る値）。離していなければ、ここまで力がかかった長さ
 function holdOf(A) { return A.held ? burnOf(A.a.k) : A.a.burn; }
@@ -330,7 +341,7 @@ function stepTick() {
       r.gone |= 1 << r.f;
       r.air = { a: airStart(posOn(st, r.f, r.dx, dl.t), r.f, 0, 0), t0: dl.t, from: r.f, wait: dl.t - r.arrive, widthOf: widthsFrom(st, r.f, 0, 0), crumble: true };
       r.state = 'air';
-      FX.miss();
+      if (NEW) SND.crack(); else FX.miss();
       return;
     }
     r.tick++;
@@ -342,24 +353,26 @@ function stepTick() {
     // 跳んだときの押しを離したら、力はそこまで（TMIN より短ければ TMIN まで）
     if (A.held && !(pressing && pid === A.pid)) { A.held = false; a.burn = burnOf(a.k); }
     const res = airTick(st, a, r.tick, r.gone, A.widthOf);
-    if (A.held && a.k === TMAX) FX.blip(A.from * 2 + 7); // 押しきった
+    if (A.held && a.k === TMAX) { if (NEW) SND.full(); else FX.blip(A.from * 2 + 7); } // 押しきった
     if (res === -2) { die('saw'); return; }
     if (res < 0) {
       // 下りながら足場の高さを乗らずに通り過ぎたら、外れの音（1回だけ）
-      if (!A.missed && !A.crumble && a.vy < 0 && Math.ceil(a.py) - 1 >= Math.max(1, Math.ceil(a.y))) { A.missed = true; FX.miss(); }
+      if (!A.missed && !A.crumble && a.vy < 0 && Math.ceil(a.py) - 1 >= Math.max(1, Math.ceil(a.y))) { A.missed = true; if (NEW) SND.whoosh(); else FX.miss(); }
       return;
     }
     const over = r.tick > st.limit || res === 0;
     // 崩れて落ちた先で終わるときは、サーバーの simulate がその落下まで進めるよう、崩れたあとの入力を1つ足す
     if (!A.crumble) r.taps.push([A.t0, holdOf(A)]); else if (over) r.taps.push([A.t0 + 1, 1]);
+    const impact = -a.vy;
     r.f = res; r.dx = a.x - posOn(st, res, 0, r.tick); r.arrive = r.tick; r.landW = A.widthOf(res); r.air = null;
+    if (NEW && res > 0) landed(r, res, impact, res > A.from);
     // 時間切れのあとに着いたら終わり。最上階でもクリアにしない（サーバーの simulate と同じ）
     if (r.tick > st.limit) { die('time', st.limit); return; }
     // 地面に落ちたら終わり（結果には落ちる前の階を出す）
     if (res === 0) { r.endFloor = A.from; r.lostCrumble = !!A.crumble; die('ground'); return; }
     if (r.f === st.floors) { won(); return; }
     r.state = 'stand';
-    if (r.f > A.from) FX.coin(); else FX.bump();
+    if (!NEW) { if (r.f > A.from) FX.coin(); else FX.bump(); }
     return;
   }
   // 落ちた・クリアしたあと
@@ -376,7 +389,7 @@ function die(reason, at = run.tick) {
   r.air = null;
   r.state = 'dead'; r.reason = reason; r.endTick = at; r.endWait = mode === 'run' ? RESPAWN : 50;
   r.fall = { x: p.x, y: p.y * GAP, vy: reason === 'saw' ? -4 : 0 };
-  FX.ko();
+  if (NEW) crashed(r, reason, p); else FX.ko();
   if (mode === 'level') submitLevel();
   else { full.attempts.push({ n: r.n, taps: r.taps }); full.total += r.endTick + RESPAWN; full.deaths++; }
 }
@@ -384,6 +397,7 @@ function won() {
   const r = run;
   r.state = 'won'; r.endTick = r.tick; r.endWait = mode === 'run' && r.n < RUN_LEVELS ? 70 : 50;
   FX.win();
+  if (NEW) cleared(r);
   if (mode === 'level') { submitLevel(); return; }
   full.attempts.push({ n: r.n, taps: r.taps });
   full.total += r.endTick;
@@ -498,8 +512,136 @@ function frame(now) {
   const r = run;
   r.acc += Math.min(250, now - r.last); r.last = now;
   while (r.acc >= 1000 / TPS) { stepTick(); r.acc -= 1000 / TPS; if (!run) return; }
-  draw();
+  // 新しい見た目: ボットやベストを破ってクリアした瞬間だけ、絵を少し止める（時計と動きは止めない）
+  if (NEW && r.fx.freeze > 0) r.fx.freeze--; else draw();
   raf = requestAnimationFrame(frame);
+}
+// ---- 新しい見た目（?look=new）。描き方と音だけ。動き・入力・記録は今と同じ ----
+// 音: 跳ぶ・着く・落ちるを、ゲームの「ピコ」ではなく、ものが動いた音に寄せる。高さは階が上がるほど少しだけ上がる
+const SND = {
+  hop: (f) => { FX.noise(0.05, 0.16, 260 + f * 14, 0.8); FX.tone(200 + f * 6, 0.07, 'sine', 0.12, 130 + f * 4); },
+  full: () => FX.tone(1180, 0.03, 'sine', 0.05),
+  land: (v, up) => { const k = Math.min(1, v / 0.12); FX.noise(0.07 + k * 0.05, 0.12 + k * 0.22, 180 + k * 160, 0.7); FX.tone(110, 0.09, 'sine', 0.08 + k * 0.1, 60); if (up) FX.tone(660, 0.05, 'sine', 0.035); },
+  whoosh: () => FX.noise(0.22, 0.1, 900, 0.5),
+  crack: () => { FX.noise(0.1, 0.3, 2200, 1.5); FX.noise(0.18, 0.2, 500, 0.6); },
+  ground: () => { FX.noise(0.32, 0.5, 120, 0.5); FX.tone(62, 0.45, 'sine', 0.3, 32); },
+  saw: () => { FX.noise(0.25, 0.32, 3200, 4); FX.tone(900, 0.16, 'square', 0.05, 300); FX.tone(70, 0.3, 'sine', 0.2, 35); },
+  pass: () => { FX.tone(1046, 0.06, 'sine', 0.05); setTimeout(() => FX.tone(1568, 0.1, 'sine', 0.05), 55); },
+  beat: () => { FX.noise(0.4, 0.18, 4000, 0.4); },
+};
+// 着いたときの足場の沈み（ばねのように戻る）。見た目だけで、乗れる所は変わらない
+function dipOf(X, i, t) {
+  const at = X.dips[i];
+  if (at == null) return 0;
+  const k = t - at.t;
+  if (k < 0 || k > 40) return 0;
+  return at.a * Math.exp(-k / 6) * Math.cos(k * 0.45);
+}
+function landed(r, f, v, up) {
+  const X = r.fx, k = Math.min(1, v / 0.12);
+  X.landAt = r.tick; X.landV = k; X.landF = f;
+  if (f > 0) X.dips[f] = { t: r.tick, a: 1.5 + k * 3.5 };
+  // 着いた所から小さな粒（足場の色をくすませた灰）
+  const x = posOn(r.st, f, r.dx, r.tick);
+  for (let i = 0; i < 3 + Math.round(k * 5); i++) X.parts.push({ x, y: f * GAP, vx: (Math.random() * 2 - 1) * (0.6 + k * 1.4), vy: Math.random() * 1.2 + 0.3, life: 18 + Math.random() * 10, c: '139,149,161', s: 2 });
+  SND.land(v, up);
+}
+function crashed(r, reason, p) {
+  const X = r.fx;
+  X.shake = reason === 'saw' ? 9 : reason === 'ground' ? 7 : 3;
+  X.flash = { c: '248,113,113', a: reason === 'time' ? 0.12 : 0.22 };
+  const n = reason === 'saw' ? 16 : 10;
+  for (let i = 0; i < n; i++) X.parts.push({ x: p.x, y: p.y * GAP + PR, vx: (Math.random() * 2 - 1) * 2.6, vy: Math.random() * 3 + 0.5, life: 24 + Math.random() * 14, c: reason === 'saw' ? '248,113,113' : '139,149,161', s: 3 });
+  if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
+}
+function cleared(r) {
+  const X = r.fx, p = where(), bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
+  const beatBot = r.tick < bot, beatBest = !!m && r.tick < m.ticks;
+  for (let i = 0; i < 14; i++) X.parts.push({ x: p.x, y: p.y * GAP, vx: (Math.random() * 2 - 1) * 2, vy: Math.random() * 2.4 + 0.6, life: 30 + Math.random() * 16, c: '253,224,71', s: 3 });
+  if (beatBot || beatBest) {
+    X.rings.push({ x: p.x, y: p.y * GAP, t: 0, c: beatBot ? '253,224,71' : '244,246,248', max: beatBot ? 150 : 90, w: 4 });
+    X.flash = { c: beatBot ? '253,224,71' : '244,246,248', a: 0.16 };
+    X.freeze = beatBot ? 8 : 4;
+    if (beatBot) SND.beat();
+  }
+}
+// 玉: 跳んだ瞬間は縦に伸び、着いた瞬間は横につぶれる。空中は速さの向きに少しだけ伸びる
+function drawBall(r, p, py, t) {
+  const X = r.fx;
+  let sx = 1, syy = 1;
+  if (r.state === 'stand' || r.state === 'ready') {
+    const k = t - X.landAt;
+    if (k >= 0 && k < 30) { const a = (0.18 + X.landV * 0.22) * Math.exp(-k / 4) * Math.cos(k * 0.55); sx += a; syy -= a; }
+  } else if (r.air) {
+    const k = t - r.air.t0, v = r.air.a.vy;
+    const a = (r.air.crumble ? 0 : 0.28 * Math.exp(-k / 3)) + Math.min(0.16, Math.abs(v) * 1.4);
+    sx -= a * 0.7; syy += a;
+  }
+  g.save(); g.translate(p.x, py + PR); g.scale(sx, syy);
+  g.beginPath(); g.arc(0, -PR, PR, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#0f1216'; g.fillRect(-4, -PR - 3, 2, 4); g.fillRect(2, -PR - 3, 2, 4);
+  g.restore();
+}
+// ボットの影は、塗りの玉ではなく黄色の輪と、通った跡の点。自分のベストは今まで通りの薄い白
+function drawGhost(gh, q, sy, t) {
+  const x = q.x, y = sy(q.y * GAP) - PR;
+  if (gh.label !== 'Bot') { g.fillStyle = `rgba(${gh.color},.3)`; g.beginPath(); g.arc(x, y, PR, 0, Math.PI * 2); g.fill(); return; }
+  const tr = run.fx.trail;
+  if (!tr.length || t - tr[tr.length - 1].t >= 3) { tr.push({ t, x, wy: q.y }); if (tr.length > 12) tr.shift(); }
+  for (let i = 0; i < tr.length; i++) {
+    const a = (i + 1) / tr.length;
+    g.fillStyle = `rgba(253,224,71,${0.05 + a * 0.22})`; g.beginPath(); g.arc(tr[i].x, sy(tr[i].wy * GAP) - PR, 1.5 + a, 0, Math.PI * 2); g.fill();
+  }
+  g.strokeStyle = 'rgba(253,224,71,.85)'; g.lineWidth = 2;
+  g.beginPath(); g.arc(x, y, PR - 1, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = 'rgba(253,224,71,.85)'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+}
+// ボットより上の階に着いた瞬間（同じ時刻で）、ボットの影から輪を出して小さく鳴らす
+function overtake(r, p, sy, t) {
+  const X = r.fx, bot = r.ghosts.find((gh) => gh.label === 'Bot');
+  if (!bot || r.state === 'ready' || t < 10) return;
+  const q = tracePos(r.st, bot.segs, t);
+  if (!q || q.done) { X.ahead = false; return; }
+  // 空中は数えない（跳んだだけで外すこともある）。足場に着いて、ボットより上の階にいるときだけ「抜いた」
+  if (r.state !== 'stand') return;
+  const ahead = r.f > q.y + 0.05;
+  if (ahead && !X.ahead) { X.rings.push({ x: q.x, y: q.y * GAP, t: 0, c: '253,224,71', max: 40, w: 2 }); SND.pass(); }
+  X.ahead = ahead;
+}
+function drawParts(X, sy) {
+  for (const q of X.parts) {
+    q.x += q.vx; q.y += q.vy; q.vy -= 0.18; q.life--;
+    g.fillStyle = `rgba(${q.c},${Math.max(0, Math.min(1, q.life / 20))})`;
+    g.fillRect(q.x - q.s / 2, sy(q.y) - q.s / 2, q.s, q.s);
+  }
+  X.parts = X.parts.filter((q) => q.life > 0);
+  for (const q of X.rings) {
+    q.t++;
+    const k = q.t / 22;
+    g.strokeStyle = `rgba(${q.c},${Math.max(0, 1 - k) * 0.9})`; g.lineWidth = q.w;
+    g.beginPath(); g.arc(q.x, sy(q.y) - PR, PR + k * q.max, 0, Math.PI * 2); g.stroke();
+  }
+  X.rings = X.rings.filter((q) => q.t < 22);
+}
+// 右の端の細い目盛り: 下が地面、上がゴール。自分（白）、ボット（黄）、自分のベスト（白の枠）が今どの高さにいるか
+function drawGauge(r, p, t) {
+  const st = r.st, x = W - 8, top = 104, bot = H - 64;
+  const yOf = (fl) => bot - (bot - top) * Math.max(0, Math.min(1, fl / st.floors));
+  g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x - 1, top, 2, bot - top);
+  g.fillStyle = 'rgba(253,224,71,.9)'; g.fillRect(x - 4, top - 1, 8, 2);
+  for (const gh of r.ghosts) {
+    const q = tracePos(st, gh.segs, Math.max(0, t));
+    if (!q) continue;
+    const y = yOf(q.y);
+    if (gh.label === 'Bot') { g.fillStyle = 'rgba(253,224,71,.9)'; g.fillRect(x - 7, y - 1.5, 14, 3); }
+    else { g.strokeStyle = 'rgba(244,246,248,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, y - 1.5, 13, 3); }
+  }
+  g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
+}
+function drawFlash(X) {
+  if (!X.flash) return;
+  g.fillStyle = `rgba(${X.flash.c},${X.flash.a})`; g.fillRect(0, 0, W, H);
+  X.flash.a *= 0.84; if (X.flash.a < 0.01) X.flash = null;
 }
 const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
 
@@ -524,9 +666,12 @@ function draw() {
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, H);
   const t = r.tick;
+  const X = r.fx;
+  // 揺れ（地面や丸ノコで終わったとき）。上の数字の帯は揺らさない
+  if (NEW && X.shake > 0.2) { g.translate((Math.random() * 2 - 1) * X.shake, (Math.random() * 2 - 1) * X.shake); X.shake *= 0.86; }
   const lo = Math.max(0, Math.floor((r.cam - 200) / GAP)), hi = Math.min(st.floors, Math.ceil((r.cam + H) / GAP));
   for (let i = lo; i <= hi; i++) {
-    const y = sy(i * GAP);
+    const y = sy(i * GAP) + (NEW ? dipOf(X, i, t) : 0);
     const f = st.list[i];
     // 風（階 i-1 と i のあいだ）
     const wind = i > 0 ? windAt(st, i, t) : 0;
@@ -565,23 +710,26 @@ function draw() {
   for (const gh of r.ghosts) {
     const q = tracePos(st, gh.segs, Math.max(0, t));
     if (!q) continue;
+    if (NEW) { drawGhost(gh, q, sy, t); continue; }
     g.fillStyle = `rgba(${gh.color},.38)`;
     g.beginPath(); g.arc(q.x, sy(q.y * GAP) - PR, PR, 0, Math.PI * 2); g.fill();
   }
   // プレイヤー
-  const py = sy(p.y * GAP) - PR;
+  const py = sy(p.y * GAP) - PR + (NEW && r.state === 'stand' ? dipOf(X, r.f, t) : 0);
   g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8';
-  g.beginPath(); g.arc(p.x, py, PR, 0, Math.PI * 2); g.fill();
+  if (NEW) drawBall(r, p, py, t);
+  else { g.beginPath(); g.arc(p.x, py, PR, 0, Math.PI * 2); g.fill(); }
   // 上向きの力がかかっているあいだは輪を出す（押しきるほど長く出る）
   if (r.air && !r.air.crumble && r.air.a.k < r.air.a.burn) { g.strokeStyle = '#f4f6f8'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, py, PR + 4, 0, Math.PI * 2); g.stroke(); }
-  g.fillStyle = '#0f1216';
-  g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4);
+  if (!NEW) { g.fillStyle = '#0f1216'; g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4); }
   // カウントダウンが終わった瞬間: プレイヤーから輪が広がって消える（文字の代わりの合図）
   if (r.go && r.state !== 'dead' && t < 24) {
     const k = t / 24;
     g.strokeStyle = `rgba(253,224,71,${(1 - k) * 0.9})`; g.lineWidth = 3;
     g.beginPath(); g.arc(p.x, py, PR + 4 + k * 46, 0, Math.PI * 2); g.stroke();
   }
+
+  if (NEW) { overtake(r, p, sy, t); drawParts(X, sy); g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); drawGauge(r, p, t); drawFlash(X); }
 
   // 上の情報
   g.textBaseline = 'middle'; g.textAlign = 'center';
