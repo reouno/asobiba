@@ -14,7 +14,7 @@
 
 判断の大元は [CONCEPT.md](CONCEPT.md)（正典）。ゲームの中身、機能、見た目、文言、外に出すこと、作る順番で迷ったら、まずこれを読んで決める。決め方の手順は `.claude/skills/check-against-concept`。このファイルのルールと食い違ったら CONCEPT.md が優先。
 
-事業や中身の判断（前提、Uncleared の「壊さないもの」、判断の順番、中毒性やダークパターンの扱い）は CONCEPT.md にだけ書く。このファイルと README には書かない。
+事業や中身の判断（原則、前提、Uncleared の「壊さないもの」、判断の順番）は CONCEPT.md にだけ書く。このファイルと README には書かない。ここに書くのは作り方だけ。
 
 ## デザインの決まりごと（素の見た目）
 
@@ -37,7 +37,7 @@
 
 - 生成は Gemini（APIプロキシの MCP ツール `gemini_generate_image`）を使う。結果のURLはクラウドの作業環境から直接落とせないので、`get_file_data` でデータを受け取ってファイルにする。サイズは 512（キャラ）か 1K（サムネ）で足りる
 - キャラの別ポーズ・別表情は、最初の画像のURLを `input_image_urls` に渡して「同じキャラで〜」と頼むと見た目が揃う
-- 版権に注意: 既存作品のキャラクター・ロゴ・固有の画風を真似ない。プロンプトに作品名・キャラクター名・作家名を入れない。生成物に既存キャラに似たものがあれば使わない
+- 版権に注意: 何を真似ないかは CONCEPT.md の A1。プロンプトに作品名・キャラクター名・作家名を入れない。生成物に既存キャラに似たものがあれば使わない
 - 容量に注意: WebP（またはAVIF）にして、表示サイズに合わせて縮小する。目安はキャラの切り抜き 40KB 以下、ゲーム内の1枚 30KB 以下。初回表示に要らない画像は遅延読み込み
 - 変換は `npm run art -- <入力> <出力.webp> --w 640 --h 360 --max-kb 30`。キャラの切り抜きは緑ベタ背景（#00FF00）で生成して `--key-green` を付ける
 - SNS共有画像（OGP）用に横長の大きめ版を `src/assets/og/<slug>.webp`（1200px幅、200KB以下、配信はしない）に置くと、`/og/<slug>.png` がそれを使う（ないときはサイトのマーク）
@@ -79,7 +79,7 @@ main への push はそのまま試用環境（https://asobiba.surpassone.worker
 
 - CONCEPT.md
 - この CLAUDE.md の「開発フロー」と「確認が要ること」
-- `.claude/skills/review/SKILL.md`
+- `.claude/skills/review/SKILL.md`、`.claude/skills/check-against-concept/SKILL.md`
 
 ## 確認が要ること
 
