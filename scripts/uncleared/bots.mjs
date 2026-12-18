@@ -1,5 +1,5 @@
 // 腕の差がタイムに出るかの机上試験。腕前の違う bot にレベル 1〜20 を遊ばせて、
-// クリア率、クリアしたときのタイム、通し（落ちたらやり直し、時間は止まらない）のタイムを比べる。
+// クリア率、クリアしたときのタイム、通し（丸ノコか時間切れでやり直し、時間は止まらない）のタイムを比べる。
 //   node scripts/uncleared/bots.mjs [1レベルあたりの回数=30] [--runs 8]
 import { rng, level, solveFast, playAsBot, botLevelTime, RUN_LEVELS, TPS } from '../../games/uncleared/sim.js';
 import { readFile } from 'node:fs/promises';

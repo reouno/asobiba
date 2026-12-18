@@ -16,17 +16,17 @@ hidden: true
 
 ## How to play
 
-Tap to jump to the platform above. Hold to jump two floors at once. Platforms slide back and forth, and the one above you gets wider the longer you wait. Reach the top floor as fast as you can.
+Tap to jump to the platform above. Hold to jump two floors at once. Platforms slide back and forth, and the one above you gets wider the longer you wait. Miss and you drop straight down until a platform or the ground catches you. Reach the top floor as fast as you can.
 
-Each level is timed. A bot has cleared every level, and its time is shown next to yours while you play, along with a faint copy of its run and of your own best run. Waiting has a limit, though: each level ends if you take too long, and a countdown shows in the last 10 seconds.
+Each level is timed. A bot has cleared every level, and its time is shown next to yours while you play, along with a faint copy of its run and of your own best run. A level ends if you hit a saw or take too long. A countdown shows in the last 10 seconds.
 
 ## Full run
 
-The full run is levels 1 to 20 in a row. If you fall, the level starts over and the clock keeps running. Each level shows how far ahead of or behind the bot and your own best run you are.
+The full run is levels 1 to 20 in a row. If a level ends, it starts over and the clock keeps running. Each level shows how far ahead of or behind the bot and your own best run you are.
 
 ## What changes as you go
 
-New things come in every few levels: wind, saws, platforms that fall if you stand on them too long, wind that changes direction, and platforms that come and go.
+New things come in every few levels: wind, saws, platforms that drop away if you stand on them too long, wind that changes direction, and platforms that come and go.
 
 ## Tips
 
