@@ -21,13 +21,13 @@ export const HOLD = 12;        // これだけ押し続けたら2段跳び（そ
 export const GROW = 90;        // 上の足場が広がりきるまでの tick（着いてから数える）
 export const G0 = 0.4;         // 着いた直後の上の足場の幅（広がりきった幅に対する割合）
 export const DOUBLE_W = 0.7;   // 2段跳びの着地先の幅（同じ待ち時間の1段跳びに対する割合）
-export const RESPAWN = 30;     // 通しで落ちてから同じレベルをやり直すまでの tick
+export const RESPAWN = 30;     // 通しで丸ノコか時間切れで終わってから、同じレベルをやり直すまでの tick
 export const MAX_WAIT = 300;   // bot が1つの階で待つ最長の tick（5 秒）
 export const RUN_LEVELS = 20;  // 通しの部門のレベル数
 export const AI_MIN = 3;       // AI が使う押しどころの幅の最小（tick）。1 tick の隙間は使わない
 export const AI_MARGIN = 1;    // AI は押しどころの端から 1 tick 内側を押す
 export const FALL_G = 0.5 / GAP; // 落ちるときの重力（GAP 単位 / tick²）
-export const MAX_TAPS = 400;   // 1回の挑戦で受け付ける入力の数
+export const MAX_TAPS = 200;   // 1回の挑戦で受け付ける入力の数（時間切れまでに跳べるのは最大で約 180 回）
 
 // ---- 乱数（種から決まる） ----
 export function rng(seed) {

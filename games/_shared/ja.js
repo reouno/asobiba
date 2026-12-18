@@ -269,7 +269,7 @@ const DICT = {
   Locked: '未開放',
   'Your best before': 'これまでの自己ベスト',
   'Your best': '自己ベスト',
-  Falls: '落ちた回数',
+  Restarts: 'やり直し',
   'Run again': 'もう一度通す',
   'All levels': 'レベル一覧',
   'Try again': 'もう一度',

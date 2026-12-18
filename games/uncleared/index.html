@@ -431,7 +431,7 @@ async function submitRun() {
 }
 
 // ---- 結果 ----
-const WHY = { saw: 'Hit a saw', miss: 'Missed the platform', crumble: 'The platform fell', time: 'Out of time' };
+const WHY = { saw: 'Hit a saw', time: 'Out of time' };
 function showResult() {
   const r = run;
   r.shown = true;
@@ -458,7 +458,7 @@ function showResult() {
     if (rep.prev != null) add('Your best before', `${fmt(rep.prev)} (${diff(rep.total - rep.prev)})`);
     add('Bot', `${fmt(rep.ai)} (${diff(rep.total - rep.ai)})`);
     if (rep.best) add('Human record', `${fmt(rep.best.ticks)} (${rep.best.by})`);
-    add('Falls', String(full.deaths));
+    add('Restarts', String(full.deaths));
     btn('Run again', startRun, true);
     btn('All levels', toList);
     return;
@@ -510,7 +510,8 @@ function shownWidth(i) {
 function draw() {
   const r = run, st = r.st, p = where();
   const target = Math.max(0, p.y * GAP - GAP * 1.2);
-  r.cam += (target - r.cam) * 0.12;
+  // 落ちているあいだは速く追う（長く落ちても画面の外に出ない）
+  r.cam += (target - r.cam) * (r.drop ? 0.3 : 0.12);
   const sy = (wy) => H - 150 - (wy - r.cam);
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, H);
