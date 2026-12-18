@@ -37,7 +37,7 @@ const RULES = 3;
 const RECORD_TABLES = ['lv_attempts', 'lv_best', 'lv_runs'];
 
 // ゲームを置いてよいほかのサイト（ゲームのファイルが配られるホスト）。ここにないサイトからは読み書きさせない
-const OFFSITE = /(^|\.)(crazygames\.com|itch\.zone|hwcdn\.net|ungrounded\.net|newgrounds\.com)$/;
+const OFFSITE = /(^|\.)(crazygames\.com|itch\.zone|ungrounded\.net|newgrounds\.com)$/;
 
 export async function handleUncleared(request, env, url) {
   // Origin がある場合は、同じホストか OFFSITE だけ
@@ -62,6 +62,8 @@ export async function handleUncleared(request, env, url) {
   return new Response(res.body, { status: res.status, headers: h });
 }
 const SRC = /^[a-z0-9.-]{1,40}$/;
+// /stats で場ごとに分けて見せる場。ほかは other にまとめる（だれでも好きな名前を送れるので）
+const KNOWN_SRC = /^(direct|crazygames|itch|newgrounds|asobiba|(old\.|m\.)?reddit\.com|x\.com|t\.co|twitter\.com|news\.ycombinator\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com)$/;
 const VISIT_GAP = 30 * 60 * 1000; // 30 分あいたら別の回として数える
 
 export class StageLab extends DurableObject {
@@ -158,10 +160,12 @@ export class StageLab extends DurableObject {
       const mine = new Map(this.sql.exec('SELECT level, ticks FROM lv_best WHERE player = ?', p.num).toArray().map((r) => [r.level, r.ticks]));
       const levels = LEVELS.levels.slice(0, show).map((l) => ({ n: l.n, floors: l.floors, ai: l.ai.ticks, best: recs.get(l.n) || null, mine: mine.get(l.n) ?? null, open: l.n <= myTop + 1 }));
       const hTop = this.one('SELECT level, player FROM lv_best ORDER BY level DESC, at LIMIT 1');
+      const furthest = hTop.level ? { level: hTop.level, by: name(hTop.player) } : null;
       const tot = this.one('SELECT COUNT(*) n, COALESCE(SUM(cleared), 0) c FROM lv_attempts');
       return json({
         me: { name: name(p.num), top: myTop },
-        ai: { levels: N }, furthest: hTop.level ? { level: hTop.level, by: name(hTop.player) } : null,
+        // human は前の版の画面のため、1回のデプロイの間だけ残す（次の変更で消す）
+        ai: { levels: N }, furthest, human: furthest,
         levels, run: { levels: RUN_LEVELS, ai: AI_RUN, best: this.runRecord(), mine: this.myRun(p.num) },
         totals: { attempts: tot.n, clears: tot.c },
       });
@@ -260,7 +264,7 @@ export class StageLab extends DurableObject {
     const topOf = new Map(this.sql.exec('SELECT player, MAX(level) n FROM lv_best GROUP BY player').toArray().map((r) => [r.player, r.n]));
     const bySource = {};
     for (const p of this.sql.exec('SELECT num, src FROM players').toArray()) {
-      const k = p.src || 'before-tracking';
+      const k = p.src == null ? 'before-tracking' : KNOWN_SRC.test(p.src) ? p.src : 'other';
       const b = bySource[k] || (bySource[k] = { visitors: 0, played: 0, days: { 1: 0, 2: 0, '3-6': 0, '7+': 0 } });
       b.visitors++;
       if (played.has(p.num)) b.played++;
@@ -275,7 +279,7 @@ export class StageLab extends DurableObject {
       .map((r) => { const rec = this.record(r.level), ai = LEVELS.levels[r.level - 1].ai.ticks;
         return { level: r.level, attempts: r.attempts, clears: r.clears, players: r.players, record: rec ? rec.ticks : null, bot: ai, recordOverBot: rec ? rec.ticks / ai : null }; });
     return {
-      ai: { levels: N, run: AI_RUN }, humanTop: top,
+      ai: { levels: N, run: AI_RUN }, furthestTop: top,
       attempts: tot.n, clearRate: tot.n ? tot.c / tot.n : null, players,
       againRate: again.n ? again.again / again.n : null,
       runs: { count: runs.n, players: runs.p, best: runs.best || null }, mostDays: days,
