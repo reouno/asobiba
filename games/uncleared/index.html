@@ -130,6 +130,8 @@ function lookOf() {
   return v === 'new';
 }
 const NEW = lookOf();
+// 試作: WIN の祝い方の案（?win=tape / cracker / spark）
+const WINV = (() => { try { return new URLSearchParams(location.search).get('win') || ''; } catch (e) { return ''; } })();
 document.body.classList.toggle('look-new', NEW);
 
 // ---- 自分の番号（端末に覚える。名前はサーバーが付ける） ----
@@ -538,6 +540,10 @@ const SND = {
   stop: (bot) => { FX.noise(0.025, 0.5, 5200, 1.2); if (bot) FX.tone(66, 0.38, 'sine', 0.3, 38); },
   // ベストだけ破ったときの、短い高い音1つ（抜いた合図より控えめ）
   step: () => FX.tone(1568, 0.07, 'sine', 0.04),
+  // 試作の案の音
+  tape: () => { FX.noise(0.06, 0.35, 2600, 2); FX.noise(0.18, 0.12, 700, 0.6); },
+  pop: () => { FX.noise(0.08, 0.5, 1800, 0.7); FX.noise(0.3, 0.12, 5000, 0.5); },
+  ting: () => { FX.tone(2093, 0.25, 'sine', 0.05); setTimeout(() => FX.tone(2637, 0.3, 'sine', 0.04), 70); },
 };
 // 着いたときの足場の沈み（ばねのように戻る）。見た目だけで、乗れる所は変わらない
 function dipOf(X, i, t) {
@@ -709,11 +715,67 @@ function drawWin(r, R, k) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.15 - 0.15 * e);
   if (!R.sounded) { R.sounded = true; SND.pass(); }
+  if (WINV === 'cracker') drawCracker(R, k);
+  if (WINV === 'tape') drawTape(R, k, y + S * 0.62);
   g.fillStyle = '#f4f6f8'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
+  if (WINV === 'spark') drawSpark(R, k, y, sz);
   if (k < 12) return;
   const st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8;
   g.fillStyle = '#f4f6f8'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
   drawDiffLine(minus(r.endTick - R.botT), '253,224,71', R.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
+}
+// 案A ゴールテープ: WIN! の足もとに張った黄色のテープ（黄色はゴールの色）が、打ち込みで真ん中から切れる。
+// 左右の半分は壁に留まったまま、振り子のように重さで垂れて揺れが収まる
+function drawTape(R, k, ty) {
+  if (!R.tape) { R.tape = [{ a: 0, v: 0, side: -1 }, { a: 0, v: 0, side: 1 }]; SND.tape(); }
+  const len = W / 2;
+  g.strokeStyle = '#fde047'; g.lineWidth = 3; g.lineCap = 'butt';
+  for (const h of R.tape) {
+    if (k > 0 && h.last !== k) { h.last = k; h.v += 0.03 * Math.cos(h.a); h.v *= 0.8; h.a = Math.min(Math.PI / 2, h.a + h.v); }
+    const ax = h.side < 0 ? 0 : W, dir = -h.side;
+    // 切れた端に近いほど遅れて垂れる、少したわんだ線
+    g.beginPath(); g.moveTo(ax, ty);
+    const ex = ax + dir * Math.cos(h.a) * len, ey = ty + Math.sin(h.a) * len;
+    const cx = ax + dir * Math.cos(h.a) * len * 0.5, cy = ty + Math.sin(h.a) * len * 0.5 + Math.cos(h.a) * 14;
+    g.quadraticCurveTo(cx, cy, ex, ey); g.stroke();
+  }
+}
+// 案B クラッカー: 下の左右の角から、紙の切れが1回だけはじける。色は役目の色（黄・白・緑・薄い青）。重さと空気の抵抗で舞って落ちる
+function drawCracker(R, k) {
+  if (!R.paper) {
+    R.paper = []; SND.pop();
+    for (const side of [-1, 1]) for (let i = 0; i < 26; i++) {
+      const ang = (-Math.PI / 2) + side * (0.25 + Math.random() * 0.45), sp = 22 + Math.random() * 10;
+      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#fde047', '#f4f6f8', '#4ade80', '#7dd3fc'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
+    }
+  }
+  for (const q of R.paper) {
+    if (q.last !== k) { q.last = k; q.vy += 0.3; q.vx *= 0.96; q.vy *= q.vy > 2 ? 0.88 : 0.97; q.x += q.vx + Math.sin(k * 0.25 + q.ph) * 0.8; q.y += q.vy; q.rot += q.vr; }
+    if (q.y > H + 20) continue;
+    g.save(); g.translate(q.x, q.y); g.rotate(q.rot); g.scale(1, Math.cos(k * 0.3 + q.ph));
+    g.fillStyle = q.c; g.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); g.restore();
+  }
+}
+// 案C キラッ: WIN! が収まった瞬間、文字の上だけを細い斜めの光の帯が1回走り、文字のまわりに小さな四つ角の光が3つ、順に開いて閉じる
+function drawSpark(R, k, y, sz) {
+  const t = k - 8;
+  if (t < 0) return;
+  if (!R.sparked) { R.sparked = true; SND.ting(); }
+  g.font = FONT(sz, 800); tight(sz); const w = g.measureText('WIN!').width; loose();
+  if (t < 14) {
+    // 帯は文字の形だけに乗せる: 帯の形で切り抜いて、その中だけ WIN! を黄色で描き直す（画面には光を出さない）
+    const bx = W / 2 - w / 2 - 40 + (w + 80) * (t / 14);
+    g.save(); g.beginPath(); g.moveTo(bx, y - sz); g.lineTo(bx + 18, y - sz); g.lineTo(bx + 18 - sz * 0.6, y + sz); g.lineTo(bx - sz * 0.6, y + sz); g.closePath(); g.clip();
+    g.fillStyle = '#fde047'; g.font = FONT(sz, 800); tight(sz); g.textAlign = 'center'; g.fillText('WIN!', W / 2, y); loose(); g.restore();
+  }
+  const pts = [[W / 2 - w * 0.46, y - sz * 0.42, 0], [W / 2 + w * 0.5, y - sz * 0.3, 4], [W / 2 + w * 0.12, y + sz * 0.45, 8]];
+  for (const [px, py, d] of pts) {
+    const u = (t - d) / 12; if (u < 0 || u > 1) continue;
+    const r = Math.sin(u * Math.PI) * 11;
+    g.fillStyle = '#fde047'; g.beginPath();
+    g.moveTo(px, py - r); g.lineTo(px + r * 0.22, py - r * 0.22); g.lineTo(px + r, py); g.lineTo(px + r * 0.22, py + r * 0.22);
+    g.lineTo(px, py + r); g.lineTo(px - r * 0.22, py + r * 0.22); g.lineTo(px - r, py); g.lineTo(px - r * 0.22, py - r * 0.22); g.closePath(); g.fill();
+  }
 }
 // ②④ ベスト更新: 自分のタイムが真ん中に大きく出て、差を見せたあと、上の「Your best」の欄へ飛んで収まる。
 // j は場面の始めからの tick、slot は欄の数字の位置（左端と高さ）と大きさ
