@@ -48,6 +48,10 @@
   .acts { display: grid; gap: 8px; margin-top: 14px; }
   #hint { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); width: min(calc(100% - 32px), 340px); margin: 0; padding: 8px 12px; box-sizing: border-box;
     background: rgba(15,18,22,.85); border-radius: 8px; text-align: center; font-weight: 600; pointer-events: none; }
+  /* 新しい見た目（?look=new）: ボタンは塗りの箱なし、説明の後ろは地の色で埋めて透かさない */
+  body.look-new #back, body.look-new #mute { background: transparent; }
+  body.look-new #mute svg { display: block; margin: auto; }
+  body.look-new #hint { background: var(--bg); }
 </style>
 </head>
 <body>
@@ -126,6 +130,7 @@ function lookOf() {
   return v === 'new';
 }
 const NEW = lookOf();
+document.body.classList.toggle('look-new', NEW);
 
 // ---- 自分の番号（端末に覚える。名前はサーバーが付ける） ----
 function playerId() {
@@ -289,7 +294,9 @@ async function addMine(r, n) {
 function toList() { cancelAnimationFrame(raf); run = null; full = null; hintEl.hidden = true; hintEl.dataset.s = ''; $('play').hidden = true; $('list').hidden = false; load(); }
 $('back').addEventListener('click', (e) => { e.stopPropagation(); toList(); });
 $('mute').addEventListener('click', (e) => { e.stopPropagation(); setMute(FX.toggleMute()); });
-function setMute(m) { $('mute').textContent = m ? '🔇' : '🔊'; }
+// 新しい見た目では絵文字をやめ、細い線のスピーカーを描く（docs/art.md）
+const SPEAKER = (m) => `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h3.5L11 5v12l-4.5-3.5H3z"/>${m ? '<path d="M14.5 8.5l5 5M19.5 8.5l-5 5"/>' : '<path d="M14.5 8a4 4 0 0 1 0 6M17 5.5a7.5 7.5 0 0 1 0 11"/>'}</svg>`;
+function setMute(m) { if (NEW) $('mute').innerHTML = SPEAKER(m); else $('mute').textContent = m ? '🔇' : '🔊'; }
 setMute(FX.isMuted());
 
 // 押したら跳ぶ。押しているあいだ上向きの力がかかる（最短 TMIN、最長 TMAX tick。sim.js と同じ動き）
@@ -613,11 +620,10 @@ function drawGhost(gh, q, sy, t) {
   const x = q.x, y = sy(q.y * GAP) - PR;
   if (gh.label !== 'Bot') { g.fillStyle = `rgba(${gh.color},.3)`; g.beginPath(); g.arc(x, y, PR, 0, Math.PI * 2); g.fill(); return; }
   const tr = run.fx.trail;
-  if (!tr.length || t - tr[tr.length - 1].t >= 3) { tr.push({ t, x, wy: q.y }); if (tr.length > 12) tr.shift(); }
-  for (let i = 0; i < tr.length; i++) {
-    const a = (i + 1) / tr.length;
-    g.fillStyle = `rgba(253,224,71,${0.05 + a * 0.22})`; g.beginPath(); g.arc(tr[i].x, sy(tr[i].wy * GAP) - PR, 1.5 + a, 0, Math.PI * 2); g.fill();
-  }
+  if (!tr.length || t - tr[tr.length - 1].t >= 4) { tr.push({ t, x, wy: q.y }); if (tr.length > 7) tr.shift(); }
+  // 跡は、計器に打った点のように同じ濃さ・同じ大きさで並べる（薄れていくグラデーションにしない）
+  g.fillStyle = 'rgba(253,224,71,.4)';
+  for (let i = 0; i < tr.length - 1; i++) { g.beginPath(); g.arc(tr[i].x, sy(tr[i].wy * GAP) - PR, 1.6, 0, Math.PI * 2); g.fill(); }
   g.strokeStyle = 'rgba(253,224,71,.85)'; g.lineWidth = 2;
   g.beginPath(); g.arc(x, y, PR - 1, 0, Math.PI * 2); g.stroke();
   g.fillStyle = 'rgba(253,224,71,.85)'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
@@ -774,7 +780,8 @@ function draw() {
   };
   // 上の情報の行の高さも文字に合わせる（ふだんは 20 / 48 / 74、下端 86）
   const y1 = Math.max(20, 4 + small * 0.6), y2 = Math.max(48, y1 + small * 0.6 + big * 0.6), y3 = Math.max(74, y2 + big * 0.6 + small * 0.65);
-  g.fillStyle = 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, Math.max(86, y3 + small * 0.6 + 4));
+  // 新しい見た目では帯を地の色で埋めて、足場が数字の後ろに透けないようにする
+  g.fillStyle = NEW ? '#0f1216' : 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, Math.max(86, y3 + small * 0.6 + 4));
   const floorTxt = `Floor ${fl} / ${st.floors}`;
   const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
   g.fillStyle = '#b6bec8';
@@ -784,7 +791,9 @@ function draw() {
   if (mode === 'run') shown = r.state === 'dead' ? full.total - RESPAWN + Math.min(RESPAWN, t - r.endTick) : r.state === 'won' ? full.total : full.total + t;
   else shown = r.state === 'dead' || r.state === 'won' ? r.endTick : t;
   g.fillStyle = '#f4f6f8'; g.font = FONT(big);
-  g.fillText(fmt(shown), W / 2, y2);
+  // 新しい見た目のカウントは、足場に重ねず、時間の場所に白で大きく出す
+  if (NEW && r.state === 'ready') { g.font = FONT(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
+  else g.fillText(fmt(shown), W / 2, y2);
   // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
   const m = ghostMine.get(r.n);
   const legend = (mineLabel) => {
@@ -815,7 +824,7 @@ function draw() {
   // 説明（新しい仕掛けのレベルの始め）。日本語に差し替えられるよう、canvas ではなく文字の要素で出す
   const hint = HINTS[r.n] && t < 240 && r.f < 2 && r.state !== 'dead' ? HINTS[r.n] : '';
   if (hintEl.dataset.s !== hint) { hintEl.dataset.s = hint; hintEl.textContent = hint; hintEl.hidden = !hint; }
-  if (r.state === 'ready') {
+  if (r.state === 'ready' && !NEW) {
     // 拍の始めに大きく出て、拍の終わりに向けて薄く小さくなる
     const k = 1 - ((r.wait - 1) % BEAT) / BEAT;
     g.globalAlpha = 1 - k * 0.7; g.fillStyle = '#f4f6f8'; g.font = FONT(Math.round(72 - k * 16));
