@@ -17,8 +17,8 @@
   --accent: var(--bot); --veil: rgba(238, 232, 218, .97);
   --ease-in: cubic-bezier(0, 0, .2, 1);
 }
-/* Uncleared の前の見た目（?look=old）は暗い地のまま */
-body.look-old {
+/* Uncleared の前の見た目（?look=old）は暗い地のまま（html と body の両方に付ける） */
+.look-old {
   --bg: #0e1216; --deep1: #12171c; --line: #252c34; --floor: #39424c;
   --fg: #edf0f3; --sub: #a3adb8; --mute: #7b8692;
   --bot: #f5c84c; --on-bot: #1a1405; --good: #63d08f; --bad: #f26a5f; --veil: rgba(14, 18, 22, .97);
