@@ -22,7 +22,7 @@ export const GRIP_HI = 0.955;  // 横の流れが残る割合（最高速のと�
 export const SLIP_DRAG = 0.028; // 横に流れている分だけ前の速さが落ちる割合
 export const START_WAIT = 0;   // 合図からすぐ走り出す
 export const DT = 4;           // ボットが入力を変えられる間隔（tick）。人はいつでも変えられる
-export const MAX_INPUTS = 2000;
+export const MAX_INPUTS = 4000; // 今は使っていない（あとでサーバーで確かめるときの上限）。傾きの操作は切る・戻すを細かく繰り返すので、制限時間の tick 数より多めに
 
 // ---- 自前の三角関数（どこで計算しても同じ値） ----
 const PI = 3.141592653589793, TAU = 6.283185307179586, HALF = 1.5707963267948966;

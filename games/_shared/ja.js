@@ -302,7 +302,7 @@ const DICT = {
   Touch: 'タッチ',
   Tilt: '傾き',
   View: '画面',
-  'Follow road': '道に合わせて回る',
+  'Follow car': '車に合わせて回る',
   Fixed: '回らない',
   "Motion access wasn't allowed, so steering stays on touch.": '動きのセンサーが許可されなかったので、タッチで曲がる。',
   'To use Tilt, your phone will ask for motion access. Tap Allow.': '傾きを選ぶと、スマホが動きのセンサーの許可を聞いてくる。「許可」を押して。',

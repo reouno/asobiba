@@ -63,7 +63,7 @@
   <h2>Controls</h2>
   <div class="opts">
     <div class="opt" id="steerRow" hidden><span>Steer</span><button class="seg" data-steer="touch">Touch</button><button class="seg" data-steer="tilt">Tilt</button></div>
-    <div class="opt"><span>View</span><button class="seg" data-view="road">Follow road</button><button class="seg" data-view="fixed">Fixed</button></div>
+    <div class="opt"><span>View</span><button class="seg" data-view="road">Follow car</button><button class="seg" data-view="fixed">Fixed</button></div>
   </div>
   <p class="note" id="optNote"></p>
   <h2>Levels</h2>
@@ -183,11 +183,11 @@ const keys = { l: false, r: false };
 function steerNow() {
   let l = keys.l, r = keys.r;
   for (const s of touches.values()) { if (s < 0) l = true; else r = true; }
-  if (!l && !r && OPT.steer === 'tilt') { if (tilt.dir < 0) l = true; else if (tilt.dir > 0) r = true; }
+  if (!l && !r && OPT.steer === 'tilt') { const d = tiltStep(); if (d < 0) l = true; else if (d > 0) r = true; }
   return (r ? 1 : 0) - (l ? 1 : 0);
 }
 
-// ---- 設定（この端末に覚える）: 曲がり方（タッチ / 傾き）、画面の回り方（道に合わせて回る / 回らない） ----
+// ---- 設定（この端末に覚える）: 曲がり方（タッチ / 傾き）、画面の回り方（車に合わせて回る / 回らない） ----
 const OPT = { steer: 'touch', view: 'road' };
 try { if (localStorage.getItem('oversteer:steer') === 'tilt') OPT.steer = 'tilt'; if (localStorage.getItem('oversteer:view') === 'fixed') OPT.view = 'fixed'; } catch (e) {}
 const saveOpt = () => { try { localStorage.setItem('oversteer:steer', OPT.steer); localStorage.setItem('oversteer:view', OPT.view); } catch (e) {} };
@@ -196,8 +196,18 @@ const CAN_TILT = typeof DeviceOrientationEvent !== 'undefined' && !!(window.matc
 const NEEDS_OK = CAN_TILT && typeof DeviceOrientationEvent.requestPermission === 'function'; // iPhone / iPad は許可が要る
 if (!CAN_TILT) OPT.steer = 'touch';
 let optMsg = '';
-/** 傾き: 画面の向きに合わせた左右の傾き（度）。レベルの始めの傾きを 0 として、7 度を越えたら切り、4 度まで戻したらまっすぐ */
-const tilt = { raw: null, zero: null, dir: 0 };
+/**
+ * 傾き: 画面の向きに合わせた左右の傾き（度）。レベルを始めたときの傾きを 0 にする。
+ * 決めた値（調べた参考: Teather ほか 2017 は遊びに 5 度、いっぱいまで 30 度・比例。Game Developer の記事は比例の方が自然で、
+ * センサーの細かいぶれはならして消す。手持ちのジャイロの設定例は遊び 約 3 度）:
+ *   - 遊び TILT_DEAD 度: これより小さい傾きは、まっすぐ
+ *   - いっぱい TILT_FULL 度: ここで切りっぱなし。間は比例（傾けた分だけ曲がる速さが上がる）
+ *   - ならし TILT_TAU 秒: センサーのぶれを指数でならす（短くして遅れを抑える）
+ * 車の入力は「左 / まっすぐ / 右」だけなので、比例の強さは、切る tick の割合にして出す（強さ 0.5 なら 2 tick に1回切る）。
+ * 記録される入力の形とボットとの比べ方は変わらない
+ */
+const TILT_DEAD = 3, TILT_FULL = 20, TILT_TAU = 0.06;
+const tilt = { raw: null, zero: null, v: 0, at: 0, acc: 0, sign: 0 };
 function tiltRaw(e) {
   const a = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   if (a === 90) return e.beta;
@@ -205,14 +215,30 @@ function tiltRaw(e) {
   if (a === 180) return -e.gamma;
   return e.gamma;
 }
+function tiltReset() { tilt.zero = null; tilt.v = 0; tilt.acc = 0; tilt.sign = 0; }
 addEventListener('deviceorientation', (e) => {
   if (e.gamma == null) return;
-  tilt.raw = tiltRaw(e);
-  if (tilt.zero == null) tilt.zero = tilt.raw;
-  const v = tilt.raw - tilt.zero;
-  if (tilt.dir === 0) tilt.dir = v > 7 ? 1 : v < -7 ? -1 : 0;
-  else if (tilt.dir * v < 4) tilt.dir = v > 7 ? 1 : v < -7 ? -1 : 0;
+  const raw = tiltRaw(e), now = e.timeStamp || performance.now();
+  if (tilt.zero == null) { tilt.zero = raw; tilt.v = 0; tilt.at = now; return; }
+  // ならし（指数）。知らせの間隔がまちまちでも同じ速さで追う
+  const dt = Math.max(0, Math.min(0.2, (now - tilt.at) / 1000)); tilt.at = now;
+  tilt.v += (raw - tilt.zero - tilt.v) * (1 - Math.exp(-dt / TILT_TAU));
 });
+/** 今の傾きの強さ（-1〜1）。遊びの中は 0、いっぱいで ±1、間は比例 */
+function tiltAmount() {
+  const a = Math.abs(tilt.v);
+  if (a <= TILT_DEAD) return 0;
+  return Math.sign(tilt.v) * Math.min(1, (a - TILT_DEAD) / (TILT_FULL - TILT_DEAD));
+}
+/** 1 tick 分の切り方（-1 / 0 / 1）。強さの割合だけ切る（たまった分が 1 を越えたら1回切る）。1 tick に1回呼ぶ */
+function tiltStep() {
+  const k = tiltAmount(), sg = Math.sign(k);
+  if (sg !== tilt.sign) { tilt.sign = sg; tilt.acc = 0.5; } // 向きが変わったら、すぐ1回目が出るように半分から
+  if (!sg) return 0;
+  tilt.acc += Math.abs(k);
+  if (tilt.acc >= 1) { tilt.acc -= 1; return sg; }
+  return 0;
+}
 /** 許可を頼む（iPhone / iPad。押した操作の中で呼ぶ）。通れば true */
 async function askTilt() {
   if (!NEEDS_OK) return true;
@@ -313,7 +339,7 @@ function startLevel(n) {
   // 音はここ（押した操作の中）で使えるようにしておく（許可の答えを待ったあとでは、iPhone が音を止めたままにすることがある）
   FX.unlock();
   if (OPT.steer === 'tilt') {
-    tilt.zero = null; tilt.dir = 0;
+    tiltReset();
     // iPhone / iPad は、開き直すたびに押した操作の中で頼み直す（一度許可していれば何も出ない）。
     // 答えが出てから始める（確かめの画面が出ている間にカウントと走りが進まないように）。
     // 断られたらタッチに戻し、走らせずに一覧でその1行を見せる（傾けても曲がらない理由が分かるように）
@@ -323,7 +349,7 @@ function startLevel(n) {
       askTilt().then((ok) => {
         asking = false;
         if (!ok) { OPT.steer = 'touch'; optMsg = "Motion access wasn't allowed, so steering stays on touch."; saveOpt(); toList(); return; }
-        tilt.zero = null; tilt.dir = 0;
+        tiltReset();
         begin(n);
       });
       return;
@@ -481,22 +507,24 @@ function drawBot(r, q, t) {
 }
 
 /**
- * カメラ（見た目だけ。1 tick に1回）。
- * 'road': 道の向きを上にする。車の向きや滑りではなく、少し先までの道の向きを、ゆっくり追う
- *   （前は車の進む向きを追っていたので、切るたび・滑るたびに画面が揺れて酔いやすかった）。
+ * カメラ（見た目だけ。1 tick に1回）。自分の車の動きだけを見る（ボットの影やコースの形は使わない）。
+ * 'road'（Follow car）: 自分の車の進む向きを上にする。走っている間だけ回し、始まる前と終わったあとは止める。進む向きを一度ならし（s1）、カメラはそれをさらにゆっくり追う。
+ *   回る速さは毎秒 76 度まで。切るたび・滑るたびの細かい揺れは、ならしで消す。
+ *   （前の版は先の道の向きを追っていたので、自分の切り方と関係なく回り、道に沿って走るボットに合わせて回るように見えた）
  * 'fixed': 画面は回らない（コースの最初の向きが上）
  */
+const wrapA = (d) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 function moveCam(r) {
-  const c = r.car, st = r.st;
+  const c = r.car;
   r.cam.x = c.x; r.cam.y = c.y;
   if (OPT.view === 'fixed') { r.cam.a = -Math.PI / 2; return; }
-  const i = Math.min(st.xs.length - 1, c.i + 4), j = Math.min(st.xs.length - 1, c.i + 40);
-  if (j <= i) return;
-  const want = Math.atan2(st.ys[j] - st.ys[i], st.xs[j] - st.xs[i]);
-  let d = want - r.cam.a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-  // ゆっくり追い、1 tick に回る量にも上限を置く（毎秒 55 度まで。急な角でも画面がぐるっと回らない）。
-  // bot の走りで比べると、回る速さの最大は前の約半分、切るたびの揺れ（回る速さの変化の合計）は前の 2〜4 分の 1
-  r.cam.a += Math.max(-0.016, Math.min(0.016, d * 0.035));
+  if (r.cam.s1 == null) r.cam.s1 = r.cam.a;
+  // 走っている間だけ回す。終わったあと（壁、ゴール後の惰性）と始まる前は、画面の向きをそのまま止める
+  // （終わりの演出の間に画面が回ると酔いやすい）
+  if (r.state !== 'drive') return;
+  const sp = Math.hypot(c.vx, c.vy), dir = sp > 0.8 ? Math.atan2(c.vy, c.vx) : c.h;
+  r.cam.s1 += wrapA(dir - r.cam.s1) * 0.06;
+  r.cam.a += Math.max(-0.022, Math.min(0.022, wrapA(r.cam.s1 - r.cam.a) * 0.1));
 }
 function draw() {
   const r = run, st = r.st, c = r.car, t = r.tick, X = r.fx, P = pathsOf(st);

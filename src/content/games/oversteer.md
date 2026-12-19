@@ -18,7 +18,7 @@ hidden: true
 
 The car speeds up on its own. Hold the left side of the screen to turn left and the right side to turn right. On a phone you can also pick Tilt and steer by tilting it. On a PC, use the arrow keys or A and D. The faster you go, the more the car slides, and a slide costs speed. Touch a wall and the run is over. Cross the yellow line to finish.
 
-The view turns slowly to follow the road. If that makes you feel queasy, pick Fixed and the view stays still. Steering still turns the car to its own left or right, so on a stretch that runs down the screen the turns look reversed.
+The view turns slowly to follow your car. If that makes you feel queasy, pick Fixed and the view stays still. Steering still turns the car to its own left or right, so on a stretch that runs down the screen the turns look reversed.
 
 Each level is timed. A bot has driven every level, and its time is shown next to yours while you play, along with a faint copy of its run and of your own best run. The line under your time shows how far ahead of or behind the bot you are at the same point on the track.
 
