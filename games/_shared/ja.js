@@ -290,6 +290,8 @@ const DICT = {
   'Orange platforms fall if you stay on them too long.': 'オレンジの足場は、長く乗っていると落ちる。',
   'Some wind changes direction.': '向きの変わる風がある。',
   'Dotted platforms come and go. Land when they are solid.': '点線の足場は消えたり出たりする。実線のときに着地して。',
+  'Platforms dripping ink fall if you stay on them too long.': '墨がこぼれている足場は、長く乗っていると落ちる。',
+  'Faint platforms come and go. Land when they are dark.': '薄い足場は消えたり出たりする。濃いときに着地して。',
 
   // ---- Oversteer（試作。一覧に出さない） ----
   'Oversteer game': 'Oversteer のゲーム画面',

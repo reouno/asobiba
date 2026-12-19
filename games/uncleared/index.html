@@ -206,9 +206,10 @@ const HINTS = {
   [INTRO.hold]: 'Hold longer to go higher. Hold all the way to reach two floors up, onto a smaller platform.',
   [INTRO.wind]: 'Wind pushes you sideways while you are in the air.',
   [INTRO.saw]: "Don't touch the saws.",
-  [INTRO.crumble]: "Orange platforms fall if you stay on them too long.",
+  // 新しい見た目には色の違いと点線がないので、紙と墨での見え方で言う
+  [INTRO.crumble]: NEW ? 'Platforms dripping ink fall if you stay on them too long.' : "Orange platforms fall if you stay on them too long.",
   [INTRO.flip]: 'Some wind changes direction.',
-  [INTRO.blink]: 'Dotted platforms come and go. Land when they are solid.',
+  [INTRO.blink]: NEW ? 'Faint platforms come and go. Land when they are dark.' : 'Dotted platforms come and go. Land when they are solid.',
 };
 
 function show() {
@@ -828,9 +829,9 @@ function draw() {
     // 崩れる足場に立っているあいだは、落ちる前に揺れる
     if (i === r.f && f.crumble && r.state === 'stand') { const left = r.arrive + f.crumble - t; if (left < 45) x += Math.sin(t * 1.7) * 2; }
     // 広がりきった幅を薄い枠で（上の2つだけ）
-    // 新しい見た目は、広がりきった幅を足場の下の細い薄墨の線で（枠で囲まない）
+    // 新しい見た目は、広がりきる幅の両端に短い縦の印だけを置く（足場に見える横の線は引かない）
     if (i > r.f && i <= r.f + 2 && r.state !== 'dead') {
-      if (NEW) { g.fillStyle = `rgba(${C.ink3},.3)`; g.fillRect(x - full / 2, y + 12, full, 1); }
+      if (NEW) { g.fillStyle = `rgba(${C.ink3},.35)`; g.fillRect(x - full / 2, y - 2, 1, 12); g.fillRect(x + full / 2 - 1, y - 2, 1, 12); }
       else { g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1; g.strokeRect(x - full / 2 + 0.5, y + 0.5, full - 1, 7); }
     }
     if (NEW) {
