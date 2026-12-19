@@ -565,21 +565,21 @@ function crashed(r, reason, p) {
   if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
 }
 function cleared(r) {
-  const X = r.fx, p = where(), bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
+  const X = r.fx, bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
   const beatBot = r.tick < bot, beatBest = !!m && r.tick < m.ticks;
   if (beatBot || beatBest) {
-    // 記録を破った瞬間（docs/art.md）: 時計が止まり、絵も数フレーム止める。輪・光・粒は出さない
+    // クリアしたときの4つ（docs/art.md）: ②ベスト更新、③ボットに勝った、④その両方。①クリアだけは下の CLEARED。
+    // 記録が出た瞬間は時計が止まり、絵も数フレーム止める。輪・光・粒は出さない
     X.freeze = beatBot ? 8 : 3;
     SND.stop(beatBot);
-    // 1レベルずつのとき（通しは区間の表示がある）。ボットを破ったら画面を明け渡し、止まった時間が真ん中へ出る。
-    // ベストだけなら、上の時間と見分けの行がその場で書き換わり、世界は動き続ける（docs/art.md）
+    // 1レベルずつのときだけ（通しは区間の表示がある）
     if (mode === 'level' && beatBot) X.parts = []; // 画面を明け渡すときは、着いたときの粒も残さない
-    if (mode === 'level') { X.reveal = { t0: r.tick, stop: X.freeze, old: beatBot ? bot : m.ticks, bot: beatBot }; r.endWait = Math.max(r.endWait, beatBot ? 120 : 90); }
+    if (mode === 'level') { X.reveal = { t0: r.tick, stop: X.freeze, bot: beatBot, best: beatBest, botT: bot, oldBest: m ? m.ticks : 0 }; r.endWait = Math.max(r.endWait, X.freeze + (beatBot ? WIN_LEN : 0) + (beatBest ? BEST_LEN : 0) + 50); }
     else SND.pass();
     return;
   }
+  // ①クリアだけ: CLEARED の文字と音だけ（粒は出さない。docs/art.md）
   FX.win();
-  for (let i = 0; i < 14; i++) X.parts.push({ x: p.x, y: p.y * GAP, vx: (Math.random() * 2 - 1) * 2, vy: Math.random() * 2.4 + 0.6, life: 30 + Math.random() * 16, c: '253,224,71', s: 3 });
 }
 // 玉: 跳んだ瞬間は縦に伸び、着いた瞬間は横につぶれる。空中は速さの向きに少しだけ伸びる
 function drawBall(r, p, py, t) {
@@ -682,41 +682,63 @@ function drawGauge(r, p, t) {
   if (t - r.fx.lateAt < 12 && r.fx.late) { g.fillStyle = '#f87171'; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
   g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
 }
-// ボットを破った瞬間（?look=new、docs/art.md）: 上で止まった時間そのものが、真ん中へ速く動いて大きくなり、行きすぎずに止まる。
-// 少しあとに、差と、ボットのタイム（黄色の点）を一度に出す（文字は足さない。CANON U9）。ベストだけのときは上の帯の中で書き換わる
+// クリアしたときの4つ（?look=new、docs/art.md）。③④の WIN! の場面の長さと、②④の数字が欄へ収まるまでの長さ（tick）
+const WIN_LEN = 60, BEST_LEN = 46;
 function revealOn(r, t) { const R = NEW && r.state === 'won' && r.fx.reveal; return R && t - R.t0 >= R.stop ? R : null; }
-function drawReveal(r, t, y0, s0) {
-  const R = revealOn(r, t);
-  if (!R) return;
-  const k = t - R.t0 - R.stop, e = 1 - Math.pow(1 - Math.min(1, k / 10), 3);
-  const txt = fmt(r.endTick);
-  g.font = FONT(100, 700); if ('letterSpacing' in g) g.letterSpacing = '-4px';
-  // 終わりの大きさ: 画面の幅の 85%（字の間を詰めた幅で測る）
-  const S = Math.max(s0, 100 * W * 0.85 / g.measureText(txt).width);
-  if ('letterSpacing' in g) g.letterSpacing = '0px';
-  const y = y0 + (H * 0.3 - y0) * e;
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f4f6f8';
-  // 大きな数字は字の間を少し詰める（初期設定の字の間は、大きくすると空きすぎる）
-  const sz = s0 + (S - s0) * e;
-  g.font = FONT(sz, 700); if ('letterSpacing' in g) g.letterSpacing = `${-sz * 0.04}px`;
-  g.fillText(txt, W / 2, y);
-  if ('letterSpacing' in g) g.letterSpacing = '0px';
-  if (k < 14) return;
-  if (!R.sounded) { R.sounded = true; SND.pass(); }
-  // 下の1行: 差（緑）が主で、破った相手のタイムは相手の色の点と小さな灰の数字だけ（打ち消しの線は引かない）
-  const so = Math.max(18, 14 / scale), sd = Math.max(34, 14 / scale), dot = so * 0.3, gap = so * 0.9;
-  const oldTxt = fmt(R.old), dTxt = diff(r.endTick - R.old).replace('-', '\u2212');
+// 大きな文字は字の間を少し詰める（初期設定の字の間は、大きくすると空きすぎる）
+function tight(sz) { if ('letterSpacing' in g) g.letterSpacing = `${-sz * 0.04}px`; }
+function loose() { if ('letterSpacing' in g) g.letterSpacing = '0px'; }
+// 大きさ sz のとき、文字が画面の幅の frac になる大きさ
+function fitSize(txt, frac, weight) { g.font = FONT(100, weight); tight(100); const w = g.measureText(txt).width; loose(); return 100 * W * frac / w; }
+// 差（緑）と、比べた相手のタイム（相手の色の点と小さな灰の数字）を1行で。打ち消しの線は引かない
+function drawDiffLine(dTxt, dot3, oldTicks, y, sd) {
+  const so = Math.max(18, 14 / scale), dot = so * 0.3, gap = so * 0.9, oldTxt = fmt(oldTicks);
   g.font = FONT(so, 500); const ow = g.measureText(oldTxt).width;
   g.font = FONT(sd, 700); const dw = g.measureText(dTxt).width;
   let x = W / 2 - (dw + gap + dot * 2 + 6 + ow) / 2;
-  const yl = y + S * 0.5 + sd * 0.75;
   g.textAlign = 'left';
-  g.fillStyle = '#4ade80'; g.fillText(dTxt, x, yl);
+  g.fillStyle = '#4ade80'; g.fillText(dTxt, x, y);
   x += dw + gap;
-  g.fillStyle = 'rgba(253,224,71,.75)';
-  g.beginPath(); g.arc(x + dot, yl, dot, 0, Math.PI * 2); g.fill();
-  g.font = FONT(so, 500); g.fillStyle = '#b6bec8'; g.fillText(oldTxt, x + dot * 2 + 6, yl);
+  g.fillStyle = `rgba(${dot3},.75)`; g.beginPath(); g.arc(x + dot, y, dot, 0, Math.PI * 2); g.fill();
+  g.font = FONT(so, 500); g.fillStyle = '#b6bec8'; g.fillText(oldTxt, x + dot * 2 + 6, y);
   g.textAlign = 'center';
+}
+const minus = (v) => diff(v).replace('-', '\u2212');
+// ③④ WIN!: 最初の 6 tick は画面がボットの黄色一色で、黒い WIN!。そのあと暗い画面に白い WIN!、自分のタイム、ボットとの差
+function drawWin(r, R, k) {
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const yel = k < 6, S = fitSize('WIN!', 0.85, 800), y = H * 0.26;
+  if (yel) { g.fillStyle = '#fde047'; g.fillRect(0, 0, W, H); }
+  if (!R.sounded) { R.sounded = true; SND.pass(); }
+  g.fillStyle = yel ? '#0f1216' : '#f4f6f8'; g.font = FONT(S, 800); tight(S); g.fillText('WIN!', W / 2, y); loose();
+  if (yel) return;
+  const st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8;
+  g.fillStyle = '#f4f6f8'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
+  drawDiffLine(minus(r.endTick - R.botT), '253,224,71', R.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
+}
+// ②④ ベスト更新: 自分のタイムが真ん中に大きく出て、差を見せたあと、上の「Your best」の欄へ飛んで収まる。
+// j は場面の始めからの tick、slot は欄の数字の位置（左端と高さ）と大きさ
+function drawBestFly(r, R, j, slot) {
+  const txt = fmt(r.endTick), S = fitSize(txt, 0.55, 700), y0 = H * 0.3;
+  g.textBaseline = 'middle';
+  if (j < 30) {
+    g.textAlign = 'center'; g.fillStyle = '#f4f6f8'; g.font = FONT(S, 700); tight(S); g.fillText(txt, W / 2, y0); loose();
+    drawDiffLine(minus(r.endTick - R.oldBest), '244,246,248', R.oldBest, y0 + S * 0.5 + 26, Math.max(28, 14 / scale));
+    return;
+  }
+  if (!slot || j >= 44) return;
+  // 飛ぶ: 始めが速く終わりが遅く、行きすぎない。数字の真ん中を、欄の数字の真ん中へまっすぐ動かす（ラベルの文字を横切らない）
+  const x = Math.min(1, (j - 30) / 14), e = 1 - Math.pow(1 - x, 3);
+  // 大きさは位置より先に縮める（欄に近づく頃には、ほぼ欄の大きさ）
+  const sz = S + (slot.size - S) * (1 - Math.pow(1 - x, 6));
+  g.font = FONT(slot.size, 700); const cx1 = slot.x + g.measureText(txt).width / 2;
+  g.font = FONT(sz, 700); tight(sz * (1 - e));
+  g.textAlign = 'center'; g.fillStyle = '#f4f6f8';
+  // 大きさが先に縮むので、欄に近づく頃には「Your best」の文字に重ならない。右の端は画面の中に収める
+  const half = g.measureText(txt).width / 2;
+  const cx = Math.min(W - 20 - half, W / 2 + (cx1 - W / 2) * (1 - Math.pow(1 - x, 5)));
+  g.fillText(txt, cx, y0 + (slot.y - y0) * e);
+  loose();
 }
 function drawFlash(X) {
   if (!X.flash) return;
@@ -811,7 +833,10 @@ function draw() {
 
   // ボットを破ったあと: 世界は一度に消える。ボットの影はまだゴールへ登っているので、それと自分の玉だけは残す。
   // 役目の色を薄めず（濁った色になる）、足場の場所だけを灰の細い線で描き直す。ベストだけ破ったときは世界はそのまま
-  const R = revealOn(r, t), take = R && R.bot ? R : null, B = R && !R.bot ? R : null;
+  // ③④の WIN! の場面（take）と、②④のベストの場面（B、j はその始めからの tick）
+  const R = revealOn(r, t), rk = R ? t - R.t0 - R.stop : -1;
+  const take = R && R.bot && (!R.best || rk < WIN_LEN) ? R : null;
+  const B = R && R.best && (!R.bot || rk >= WIN_LEN) ? R : null, j = B ? rk - (R.bot ? WIN_LEN : 0) : -1;
   if (take) {
     g.fillStyle = '#0f1216'; g.fillRect(-20, -20, W + 40, H + 40);
     g.fillStyle = '#2b323b';
@@ -852,23 +877,13 @@ function draw() {
   g.fillStyle = '#f4f6f8'; g.font = FONT(big);
   // 新しい見た目のカウントは、足場に重ねず、時間の場所に白で大きく出す
   if (NEW && r.state === 'ready') { g.font = FONT(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
-  else if (B) {
-    // ベストだけ破ったとき: 上の時間がその場で緑になり、一度だけ大きくなって元に戻る。右に差を小さく出す
-    const k = t - B.t0 - B.stop, e = 1 - Math.pow(1 - Math.min(1, k / 10), 3);
-    g.fillStyle = '#4ade80'; g.font = FONT(big * (1.4 - 0.4 * e)); g.fillText(fmt(shown), W / 2, y2);
-    if (k >= 8) {
-      if (!B.sounded) { B.sounded = true; SND.step(); }
-      g.font = FONT(big); const tw = g.measureText(fmt(shown)).width;
-      g.font = FONT(small, 700); g.textAlign = 'left'; g.fillText(diff(r.endTick - B.old).replace('-', '\u2212'), W / 2 + tw / 2 + 8, y2 + big * 0.08); g.textAlign = 'center';
-    }
-  }
   else if (!take) g.fillText(fmt(shown), W / 2, y2);
   // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
   const m = ghostMine.get(r.n);
   const legend = (mineLabel) => {
     const ps = [{ c: '253,224,71', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` }];
-    // ベストだけ破ったあとは、送った結果が返る前でも後でも、前のベストから入れ替える
-    if (B) ps.push({ c: '244,246,248', s: `${mineLabel} ${fmt(B.old)}`, mine: mineLabel });
+    // ベストを更新したあとは、送った結果が返る前でも後でも、前のベストから入れ替える
+    if (B) ps.push({ c: '244,246,248', s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
     else if (m) ps.push({ c: '244,246,248', s: `${mineLabel} ${fmt(m.ticks)}` });
     return ps;
   };
@@ -885,21 +900,20 @@ function draw() {
     parts = [];
   }
   if (take) parts = []; // ボットを破ったときは、比べる相手の時間は真ん中の数字の下にだけ出す
-  let x0 = W / 2 - widthOf(parts) / 2;
+  let x0 = W / 2 - widthOf(parts) / 2, slot = null;
   g.textAlign = 'left';
   for (const q of parts) {
     g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + dot, y3, dot, 0, Math.PI * 2); g.fill();
     const xx = x0 + dot * 2 + 6;
     g.fillStyle = '#b6bec8';
     if (B && q.mine) {
-      // ベストだけ破ったとき: 「Your best」の数字が入れ替わる。前の数字が上へ抜け、新しい数字が下から入る
-      const lab = q.mine + ' ', lw = g.measureText(lab).width, lh = small * 1.2;
-      const k = Math.min(1, Math.max(0, (t - B.t0 - B.stop - 4) / 8)), e = 1 - Math.pow(1 - k, 3);
+      // ベストを更新したとき: 「Your best」の欄は、飛んできた数字が収まるまで前のベスト、収まったら新しいベスト（緑）
+      const lab = q.mine + ' ', lw = g.measureText(lab).width;
       g.fillText(lab, xx, y3);
-      g.save(); g.beginPath(); g.rect(xx + lw - 1, y3 - lh / 2, W, lh); g.clip();
-      g.fillText(fmt(B.old), xx + lw, y3 - e * lh);
-      g.fillStyle = '#f4f6f8'; g.fillText(fmt(r.endTick), xx + lw, y3 + (1 - e) * lh);
-      g.restore();
+      slot = { x: xx + lw, y: y3, size: parseFloat(g.font.match(/(\d+(?:\.\d+)?)px/)[1]) };
+      // 数字が飛び始めたら前の数字は消す（2つの数字が重ならない）。収まったら、飛んできた数字と同じ太さで緑に
+      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = FONT(slot.size, 700); g.fillStyle = '#4ade80'; g.fillText(fmt(r.endTick), slot.x, y3); }
+      else if (j < 30) g.fillText(fmt(B.oldBest), slot.x, y3);
     } else g.fillText(q.s, xx, y3);
     x0 += g.measureText(q.s).width + dot * 2 + 6 + gap;
   }
@@ -926,7 +940,8 @@ function draw() {
     g.fillStyle = mm.vsAi <= 0 ? '#4ade80' : '#f4f6f8';
     g.fillText(pick([`${diff(mm.vsAi)} vs bot`], small, 600, W - 36), W / 2, y);
     if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
-  } else if (take) drawReveal(r, t, y2, big);
+  } else if (take) drawWin(r, take, rk);
+  else if (B) drawBestFly(r, B, j, slot);
   else if (r.state === 'won' && NEW && r.fx.reveal) { /* 絵を止めている間は、上の時間が止まって見える */ }
   else if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
 }
