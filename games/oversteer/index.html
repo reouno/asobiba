@@ -5,53 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="robots" content="noindex">
 <title>Oversteer</title>
+<link rel="preload" href="../_shared/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../_shared/bot-game.css">
 <style>
-  :root { --bg: #0f1216; --fg: #f4f6f8; --sub: #b6bec8; --line: #2a313a; --card: #181d24; --accent: #38bdf8; --bad: #f87171; --bot: #fde047; --good: #4ade80; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
-  [hidden] { display: none !important; }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  .screen { position: absolute; inset: 0; overflow: auto; }
-  #list { padding: 20px 16px 40px; max-width: 520px; margin: 0 auto; box-sizing: border-box; position: relative; }
-  h1 { font-size: 28px; margin: 0 0 6px; }
-  h2 { font-size: 18px; margin: 28px 0 8px; }
-  .lead { margin: 0 0 6px; }
-  .sub { color: var(--sub); margin: 0 0 6px; }
-  .rows { display: grid; gap: 8px; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; text-align: left;
-    background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-  .row:disabled { cursor: default; background: transparent; border-style: dashed; }
-  .row b { display: block; font-size: 17px; }
-  .row small { display: block; color: var(--sub); font-size: 14px; }
-  .chip { flex: none; font-size: 14px; color: var(--accent); }
-  .row:disabled .chip { color: var(--sub); }
-  .times { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 12px; font-size: 15px; }
-  .times dt { color: var(--sub); }
-  .times dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .note { color: var(--sub); font-size: 14px; }
-  .err { color: var(--bad); }
-  .opts { display: grid; gap: 10px; }
-  .opt { display: grid; grid-template-columns: 72px 1fr 1fr; gap: 6px; align-items: center; }
+  .opts { display: grid; gap: 4px; }
+  .opt { display: grid; grid-template-columns: 72px 1fr 1fr; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
   .opt > span { color: var(--sub); font-size: 15px; }
-  .seg { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-size: 15px; }
-  .seg[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .err .btn { margin-left: 8px; color: var(--fg); }
-  .btn { min-height: 48px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #062033; font-weight: 700; }
-  #play { display: grid; place-items: center; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
-  canvas { display: block; outline: none; touch-action: none; }
-  #back, #mute { position: absolute; top: 8px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; font-size: 18px; }
-  #back { left: 8px; }
-  #mute { right: 8px; }
-  #mute svg { display: block; margin: auto; }
-  #result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8,10,13,.82); padding: 16px; }
-  .panel { width: min(100%, 420px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; box-sizing: border-box; }
-  .panel h2 { margin: 0 0 10px; font-size: 26px; font-variant-numeric: tabular-nums; }
-  .panel p { margin: 0 0 6px; }
-  .panel .times { margin-top: 6px; }
-  .good { color: var(--good); }
-  .acts { display: grid; gap: 8px; margin-top: 14px; }
-  #hint { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); width: min(calc(100% - 32px), 340px); margin: 0; padding: 8px 12px; box-sizing: border-box;
-    background: var(--bg); border-radius: 8px; text-align: center; font-weight: 600; pointer-events: none; }
+  /* 選ぶ物は箱にせず、選んでいる方を黄の文字と下線で */
+  .seg { min-height: 48px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; font-size: 15px; color: var(--sub); }
+  .seg[aria-pressed="true"] { border-bottom-color: var(--bot); color: var(--fg); font-weight: 700; }
+  .err .btn { margin-left: 8px; }
 </style>
 </head>
 <body>
@@ -96,6 +59,7 @@
  * 画面は一覧・プレイ・結果の3つ。プレイ中は、ボットと自分の最速の走りを影で重ねる。
  * 結果の見せ方（クリアだけ / ベスト更新 / ボットに勝った / その両方）は Uncleared（docs/art.md）にそろえる。
  */
+import { FONT, grain, shakeStart, shakeOffset, jit } from '../_shared/look.js';
 import { TPS, CR, LEVELS, level, startCar, stepCar, simulate, trace, tickAt, sin, cos } from './sim.js';
 
 const W = 360, H = 640, ZOOM = 0.85; // ZOOM: 世界を少し引いて、先の道を広く見せる
@@ -292,7 +256,7 @@ $('back').addEventListener('click', (e) => { e.stopPropagation(); toList(); });
 
 // ---- 音: エンジンの「ピコ」ではなく、ものの音に寄せる ----
 const SND = {
-  skid: (k) => FX.noise(0.09, 0.03 + k * 0.07, 2400 - k * 900, 1.4),
+  skid: (k) => FX.noise(0.09, 0.03 + k * 0.07, (2400 - k * 900) * jit(), 1.4),
   wall: () => { FX.noise(0.3, 0.5, 300, 0.6); FX.tone(70, 0.4, 'sine', 0.28, 34); FX.noise(0.12, 0.25, 3200, 2); },
   pass: () => { FX.tone(1046, 0.06, 'sine', 0.05); setTimeout(() => FX.tone(1568, 0.1, 'sine', 0.05), 55); },
   stop: (bot) => { FX.noise(0.025, 0.5, 5200, 1.2); if (bot) FX.tone(66, 0.38, 'sine', 0.3, 38); },
@@ -363,7 +327,7 @@ function begin(n) {
   run = { n, st, state: 'ready', wait: COUNT, tick: 0, car, inputs: [], steer: 0, acc: 0, last: performance.now(),
     botT: l.ai.ticks, best: mine, bot: trace(st, l.ai.inputs), mineTr: mine ? trace(st, mine.inputs) : null,
     cam: { x: car.x, y: car.y, a: OPT.view === 'fixed' ? -Math.PI / 2 : car.h }, skids: [], rear: null, skidSnd: 0,
-    fx: { freeze: 0, holdTo: 0, shake: 0, parts: [], trail: [], ahead: false, reveal: null }, shown: false };
+    fx: { freeze: 0, holdTo: 0, parts: [], trail: [], ahead: false, reveal: null }, shown: false };
   FX.count(false);
   show();
 }
@@ -411,7 +375,8 @@ function skid(r) {
 function die(reason) {
   const r = run, c = r.car;
   r.state = 'dead'; r.reason = reason; r.endTick = r.tick; r.endWait = 46;
-  r.fx.shake = 7;
+  // 大の段: 当たった向き（車が進んでいた向き）に、なめらかに減る揺れ（docs/art.md 1節）
+  shakeStart(r.fx, r.tick, 7, (Math.atan2(c.vy, c.vx) || 0) - (r.cam.a + Math.PI / 2), 16);
   for (let i = 0; i < 14; i++) r.fx.parts.push({ x: c.x, y: c.y, vx: c.vx * 0.3 + (Math.random() * 2 - 1) * 2.2, vy: c.vy * 0.3 + (Math.random() * 2 - 1) * 2.2, life: 22 + Math.random() * 14, s: 3 });
   c.vx = 0; c.vy = 0;
   SND.wall();
@@ -475,8 +440,7 @@ function frame(now) {
   if (!(r.tick < r.fx.holdTo)) { draw(); if (r.fx.freeze > 0) { r.fx.holdTo = r.tick + r.fx.freeze; r.fx.freeze = 0; } }
   raf = requestAnimationFrame(frame);
 }
-const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
-function tight(sz) { if ('letterSpacing' in g) g.letterSpacing = `${-sz * 0.04}px`; }
+function tight(sz) { if ('letterSpacing' in g) g.letterSpacing = `${-sz * 0.03}px`; }
 function loose() { if ('letterSpacing' in g) g.letterSpacing = '0px'; }
 function fitSize(txt, frac, weight) { g.font = FONT(100, weight); tight(100); const w = g.measureText(txt).width; loose(); return 100 * W * frac / w; }
 
@@ -493,17 +457,17 @@ function carRect(x, y, h, fill, stroke) {
 function drawCar(r) {
   const c = r.car, dead = r.state === 'dead';
   g.save(); g.translate(c.x, c.y); g.rotate(c.h);
-  g.fillStyle = dead ? '#f87171' : '#f4f6f8'; g.fillRect(-9, -5, 18, 10);
-  g.fillStyle = '#0f1216'; g.fillRect(2, -3.5, 3, 7);
+  g.fillStyle = dead ? '#f26a5f' : '#edf0f3'; g.fillRect(-9, -5, 18, 10);
+  g.fillStyle = '#0e1216'; g.fillRect(2, -3.5, 3, 7);
   g.restore();
 }
 // ボットの影: 黄色の枠と、通った跡の点（同じ濃さ・同じ大きさで並べる）
 function drawBot(r, q, t) {
   const tr = r.fx.trail;
   if (!tr.length || t - tr[tr.length - 1].t >= 4) { tr.push({ t, x: q.x, y: q.y }); if (tr.length > 7) tr.shift(); }
-  g.fillStyle = 'rgba(253,224,71,.4)';
+  g.fillStyle = 'rgba(245,200,76,.4)';
   for (let i = 0; i < tr.length - 1; i++) { g.beginPath(); g.arc(tr[i].x, tr[i].y, 1.6, 0, Math.PI * 2); g.fill(); }
-  carRect(q.x, q.y, q.h, null, 'rgba(253,224,71,.9)');
+  carRect(q.x, q.y, q.h, null, 'rgba(245,200,76,.9)');
 }
 
 /**
@@ -529,9 +493,11 @@ function moveCam(r) {
 function draw() {
   const r = run, st = r.st, c = r.car, t = r.tick, X = r.fx, P = pathsOf(st);
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-  g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0e1216'; g.fillRect(0, 0, W, H);
+  // ざらつき（記録の演出の間は数字の後ろになるので敷かない。docs/art.md 1節）
+  if (!X.reveal) grain(g, 0, 0, W, H);
   g.save();
-  if (X.shake > 0.2) { g.translate((Math.random() * 2 - 1) * X.shake, (Math.random() * 2 - 1) * X.shake); X.shake *= 0.86; }
+  { const [ox, oy] = shakeOffset(X, t); g.translate(ox, oy); }
   g.translate(W / 2, H * (OPT.view === 'fixed' ? 0.56 : 0.68)); g.scale(ZOOM, ZOOM); g.rotate(-(r.cam.a + Math.PI / 2)); g.translate(-r.cam.x, -r.cam.y);
 
   const R = reveal(r, t), rk = R ? t - R.t0 - R.stop : -1;
@@ -542,28 +508,28 @@ function draw() {
   if (!take) {
     // 路面と壁。壁は細い線だけ
     g.lineJoin = 'round'; g.lineCap = 'butt';
-    g.strokeStyle = '#181d24'; g.lineWidth = st.width; g.stroke(P.road);
+    g.strokeStyle = '#161c22'; g.lineWidth = st.width; g.stroke(P.road);
     // タイヤの跡
     g.lineWidth = 2; g.lineCap = 'round';
-    for (const m of r.skids) { g.strokeStyle = `rgba(139,149,161,${0.18 + m[4] * 0.3})`; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(m[2], m[3]); g.stroke(); }
+    for (const m of r.skids) { g.strokeStyle = `rgba(123,134,146,${0.18 + m[4] * 0.3})`; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(m[2], m[3]); g.stroke(); }
     g.lineCap = 'butt';
-    g.strokeStyle = '#5b6672'; g.lineWidth = 2; g.stroke(P.L); g.stroke(P.R);
-    g.strokeStyle = 'rgba(244,246,248,.35)'; g.stroke(P.start);
-    g.strokeStyle = '#fde047'; g.lineWidth = 4; g.stroke(P.finish);
+    g.strokeStyle = '#7b8692'; g.lineWidth = 2; g.stroke(P.L); g.stroke(P.R);
+    g.strokeStyle = 'rgba(237,240,243,.35)'; g.stroke(P.start);
+    g.strokeStyle = '#f5c84c'; g.lineWidth = 4; g.stroke(P.finish);
     // 自分のベストの影（薄い白）
-    if (r.mineTr && r.state !== 'ready') { const q = at(r.mineTr, t); if (!q.done || t < r.mineTr.x.length + 30) carRect(q.x, q.y, q.h, 'rgba(244,246,248,.3)'); }
+    if (r.mineTr && r.state !== 'ready') { const q = at(r.mineTr, t); if (!q.done || t < r.mineTr.x.length + 30) carRect(q.x, q.y, q.h, 'rgba(237,240,243,.3)'); }
   } else {
     // ボットを破ったあと: 世界は一度に消える。壁の場所だけ灰の細い線、ボットの影、自分の車
-    g.strokeStyle = '#2b323b'; g.lineWidth = 1; g.stroke(P.L); g.stroke(P.R);
+    g.strokeStyle = '#252c34'; g.lineWidth = 1; g.stroke(P.L); g.stroke(P.R);
   }
   // ボットの影
   const bq = at(r.bot, r.state === 'ready' ? 0 : t);
   if (!bq.done || t < r.bot.x.length + 30) drawBot(r, bq, t);
   drawCar(r);
   // 合図: 車から黄色の輪が広がって消える（「スタート」の文字の代わり）
-  if (r.go && r.state === 'drive' && t < 24) { const k = t / 24; g.strokeStyle = `rgba(253,224,71,${(1 - k) * 0.9})`; g.lineWidth = 3; g.beginPath(); g.arc(c.x, c.y, 12 + k * 46, 0, Math.PI * 2); g.stroke(); }
+  if (r.go && r.state === 'drive' && t < 24) { const k = t / 24; g.strokeStyle = `rgba(245,200,76,${(1 - k) * 0.9})`; g.lineWidth = 3; g.beginPath(); g.arc(c.x, c.y, 12 + k * 46, 0, Math.PI * 2); g.stroke(); }
   // 壁に当たったときの破片
-  for (const q of X.parts) { q.x += q.vx; q.y += q.vy; q.vx *= 0.93; q.vy *= 0.93; q.life--; g.fillStyle = `rgba(139,149,161,${Math.max(0, Math.min(1, q.life / 20))})`; g.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s); }
+  for (const q of X.parts) { q.x += q.vx; q.y += q.vy; q.vx *= 0.93; q.vy *= 0.93; q.life--; g.fillStyle = `rgba(123,134,146,${Math.max(0, Math.min(1, q.life / 20))})`; g.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s); }
   X.parts = X.parts.filter((q) => q.life > 0);
   g.restore();
 
@@ -573,15 +539,15 @@ function draw() {
   const minPx = 14 / scale, small = Math.max(16, minPx), big = Math.max(26, small * 1.4);
   const y1 = Math.max(20, 4 + small * 0.6), y2 = Math.max(48, y1 + small * 0.6 + big * 0.6), y3 = Math.max(74, y2 + big * 0.6 + small * 0.65);
   const band = Math.max(86, y3 + small * 0.6 + 4), y4 = band + small * 0.9;
-  if (!take) { g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, y4 + small * 0.9); }
+  if (!take) { g.fillStyle = '#0e1216'; g.fillRect(0, 0, W, y4 + small * 0.9); }
   const shown = r.state === 'dead' || r.state === 'won' ? r.endTick : t;
-  if (!take) { g.fillStyle = '#b6bec8'; g.font = FONT(small, 500); g.fillText(`Level ${r.n}`, W / 2, y1); }
-  g.fillStyle = '#f4f6f8';
+  if (!take) { g.fillStyle = '#a3adb8'; g.font = FONT(small, 500); g.fillText(`Level ${r.n}`, W / 2, y1); }
+  g.fillStyle = '#edf0f3';
   if (r.state === 'ready') { g.font = FONT(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
   else if (!take) { g.font = FONT(big); g.fillText(fmt(shown), W / 2, y2); }
   // 見分け（色の点とタイム）
-  const parts = [{ c: '253,224,71', s: `Bot ${fmt(r.botT)}` }];
-  if (r.best) parts.push({ c: '244,246,248', s: `Your best ${fmt(r.best.ticks)}`, mine: true });
+  const parts = [{ c: '245,200,76', s: `Bot ${fmt(r.botT)}` }];
+  if (r.best) parts.push({ c: '237,240,243', s: `Your best ${fmt(r.best.ticks)}`, mine: true });
   const dot = small * 0.3, gap = small * 0.9;
   g.font = FONT(small, 500);
   const widthOf = (ps) => ps.reduce((a, q) => a + g.measureText(q.s).width + dot * 2 + 6, 0) + (ps.length - 1) * gap;
@@ -592,12 +558,12 @@ function draw() {
   for (const q of shownParts) {
     g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + dot, y3, dot, 0, Math.PI * 2); g.fill();
     const xx = x0 + dot * 2 + 6;
-    g.fillStyle = '#b6bec8';
+    g.fillStyle = '#a3adb8';
     if (B && q.mine) {
       const lab = q.s.replace(/ [\d:.]+$/, ' '), lw = g.measureText(lab).width;
       g.fillText(lab, xx, y3);
       slot = { x: xx + lw, y: y3, size: small };
-      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = FONT(small, 700); g.fillStyle = '#4ade80'; g.fillText(fmt(r.endTick), slot.x, y3); g.font = FONT(small, 500); }
+      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = FONT(small, 700); g.fillStyle = '#63d08f'; g.fillText(fmt(r.endTick), slot.x, y3); g.font = FONT(small, 500); }
       else if (j < 30) g.fillText(fmt(B.oldBest), slot.x, y3);
     } else g.fillText(q.s, xx, y3);
     x0 += g.measureText(q.s).width + dot * 2 + 6 + gap;
@@ -608,7 +574,7 @@ function draw() {
     const bt = tickAt(r.bot, c.s);
     if (bt != null) {
       const dv = Math.round(t - bt);
-      g.font = FONT(small, 600); g.fillStyle = dv < 0 ? '#4ade80' : '#b6bec8';
+      g.font = FONT(small, 600); g.fillStyle = dv < 0 ? '#63d08f' : '#a3adb8';
       g.fillText(`${diff(dv)} vs bot`, W / 2, y4);
       // ボットの前に出た瞬間だけ、小さく鳴らす
       if (dv < 0 && !X.ahead) SND.pass();
@@ -620,12 +586,12 @@ function draw() {
   const hint = hintOf(r.n) && (r.state === 'ready' || (r.state === 'drive' && t < 200)) ? hintOf(r.n) : '';
   if (hintEl.dataset.s !== hint) { hintEl.dataset.s = hint; hintEl.textContent = hint; hintEl.hidden = !hint; }
 
-  if (B && B.bot && j < 10) { g.fillStyle = `rgba(15,18,22,${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
+  if (B && B.bot && j < 10) { g.fillStyle = `rgba(14,18,22,${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
   if (R && R.bot) drawCracker(R, rk);
   if (take && tr >= 0) drawWinToBest(r, take, tr);
   else if (take) drawWin(r, take, rk);
   else if (B) drawBestFly(r, B, j, slot);
-  else if (r.state === 'won' && !X.reveal) { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H * 0.3); }
+  else if (r.state === 'won' && !X.reveal) { g.fillStyle = '#f5c84c'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H * 0.3); }
 }
 const hintEl = $('hint');
 
@@ -634,11 +600,11 @@ function drawGauge(r, t) {
   const st = r.st, x = W - 8, top = 120, bot = H - 64;
   const yOf = (s) => bot - (bot - top) * Math.max(0, Math.min(1, s / st.finish));
   g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x - 1, top, 2, bot - top);
-  g.fillStyle = 'rgba(253,224,71,.9)'; g.fillRect(x - 4, top - 1, 8, 2);
+  g.fillStyle = 'rgba(245,200,76,.9)'; g.fillRect(x - 4, top - 1, 8, 2);
   const tt = r.state === 'ready' ? 0 : t;
-  if (r.mineTr) { const q = at(r.mineTr, tt); g.strokeStyle = 'rgba(244,246,248,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, yOf(q.s) - 1.5, 13, 3); }
-  const b = at(r.bot, tt); g.fillStyle = 'rgba(253,224,71,.9)'; g.fillRect(x - 7, yOf(b.s) - 1.5, 14, 3);
-  g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8'; g.fillRect(x - 7, yOf(r.car.s) - 1.5, 14, 3);
+  if (r.mineTr) { const q = at(r.mineTr, tt); g.strokeStyle = 'rgba(237,240,243,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, yOf(q.s) - 1.5, 13, 3); }
+  const b = at(r.bot, tt); g.fillStyle = 'rgba(245,200,76,.9)'; g.fillRect(x - 7, yOf(b.s) - 1.5, 14, 3);
+  g.fillStyle = r.state === 'dead' ? '#f26a5f' : '#edf0f3'; g.fillRect(x - 7, yOf(r.car.s) - 1.5, 14, 3);
 }
 
 // ---- クリアしたときの見せ方（Uncleared と同じ形。docs/art.md） ----
@@ -649,26 +615,26 @@ function drawDiffLine(dTxt, dot3, oldTicks, y, sd) {
   g.font = FONT(sd, 700); const dw = g.measureText(dTxt).width;
   let x = W / 2 - (dw + gap + dot * 2 + 6 + ow) / 2;
   g.textAlign = 'left';
-  g.fillStyle = '#4ade80'; g.fillText(dTxt, x, y);
+  g.fillStyle = '#63d08f'; g.fillText(dTxt, x, y);
   x += dw + gap;
   g.fillStyle = `rgba(${dot3},.75)`; g.beginPath(); g.arc(x + dot, y, dot, 0, Math.PI * 2); g.fill();
-  g.font = FONT(so, 500); g.fillStyle = '#b6bec8'; g.fillText(oldTxt, x + dot * 2 + 6, y);
+  g.font = FONT(so, 500); g.fillStyle = '#a3adb8'; g.fillText(oldTxt, x + dot * 2 + 6, y);
   g.textAlign = 'center';
 }
 function drawWin(r, R, k) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.15 - 0.15 * e);
   if (!R.sounded) { R.sounded = true; SND.pass(); }
-  g.fillStyle = '#f4f6f8'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
+  g.fillStyle = '#edf0f3'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
   if (k < 22) return;
   const st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8;
-  g.fillStyle = '#f4f6f8'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
-  drawDiffLine(minus(r.endTick - r.botT), '253,224,71', r.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
+  g.fillStyle = '#edf0f3'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
+  drawDiffLine(minus(r.endTick - r.botT), '245,200,76', r.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
 }
 function drawWinToBest(r, R, tr) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, a = Math.min(1, tr / 0.55), ein = a * a, u = Math.max(0, (tr - 0.2) / 0.8), eout = 1 - Math.pow(1 - u, 3);
-  g.fillStyle = '#f4f6f8'; g.font = FONT(S, 800); tight(S); g.fillText('WIN!', W / 2, y - (y + S) * ein); loose();
+  g.fillStyle = '#edf0f3'; g.font = FONT(S, 800); tight(S); g.fillText('WIN!', W / 2, y - (y + S) * ein); loose();
   const txt = fmt(r.endTick), st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8, S2 = fitSize(txt, 0.55, 700);
   const sz = st + (S2 - st) * eout;
   g.font = FONT(sz, 700); tight(sz * eout); g.fillText(txt, W / 2, ty + (H * 0.3 - ty) * eout); loose();
@@ -679,7 +645,7 @@ function drawCracker(R, k) {
     R.paper = []; SND.pop();
     for (const side of [-1, 1]) for (let i = 0; i < 26; i++) {
       const ang = (-Math.PI / 2) + side * (0.25 + Math.random() * 0.45), sp = 22 + Math.random() * 10;
-      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#fde047', '#f4f6f8', '#4ade80', '#7dd3fc'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
+      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#f5c84c', '#edf0f3', '#63d08f', '#9fd3f5'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
     }
   }
   for (R.pk ??= 0; R.pk < k; R.pk++) for (const q of R.paper) { q.vy += 0.35; q.vx *= 0.96; q.vy *= q.vy > 3 ? 0.94 : 0.97; q.x += q.vx + Math.sin(R.pk * 0.25 + q.ph) * 0.8; q.y += q.vy; q.rot += q.vr; }
@@ -693,8 +659,8 @@ function drawBestFly(r, R, j, slot) {
   const txt = fmt(r.endTick), S = fitSize(txt, 0.55, 700), y0 = H * 0.3;
   g.textBaseline = 'middle';
   if (j < 30) {
-    g.textAlign = 'center'; g.fillStyle = '#f4f6f8'; g.font = FONT(S, 700); tight(S); g.fillText(txt, W / 2, y0); loose();
-    drawDiffLine(minus(r.endTick - R.oldBest), '244,246,248', R.oldBest, y0 + S * 0.5 + 26, Math.max(28, 14 / scale));
+    g.textAlign = 'center'; g.fillStyle = '#edf0f3'; g.font = FONT(S, 700); tight(S); g.fillText(txt, W / 2, y0); loose();
+    drawDiffLine(minus(r.endTick - R.oldBest), '237,240,243', R.oldBest, y0 + S * 0.5 + 26, Math.max(28, 14 / scale));
     return;
   }
   if (!slot || j >= 44) return;
@@ -702,7 +668,7 @@ function drawBestFly(r, R, j, slot) {
   const sz = S + (slot.size - S) * (1 - Math.pow(1 - x, 6));
   g.font = FONT(slot.size, 700); const cx1 = slot.x + g.measureText(txt).width / 2;
   g.font = FONT(sz, 700); tight(sz * (1 - e));
-  g.textAlign = 'center'; g.fillStyle = '#f4f6f8';
+  g.textAlign = 'center'; g.fillStyle = '#edf0f3';
   const half = g.measureText(txt).width / 2;
   const cx = Math.min(W - 20 - half, W / 2 + (cx1 - W / 2) * (1 - Math.pow(1 - x, 5)));
   g.fillText(txt, cx, y0 + (slot.y - y0) * e);

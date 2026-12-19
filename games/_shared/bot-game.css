@@ -1,0 +1,79 @@
+/*
+ * ボットが先にいる場のゲーム（Uncleared、Oversteer）で共通の画面の部品。
+ * 値と決まりは docs/art.md の1節（色の表、字体、画面の部品）。ゲームごとの部品は各ゲームの <style> に置く。
+ */
+@font-face {
+  font-family: 'Archivo'; src: url('fonts/archivo.woff2') format('woff2');
+  font-weight: 400 800; font-stretch: 75% 100%; font-display: swap;
+}
+:root {
+  --bg: #0e1216; --deep1: #12171c; --deep2: #161c22; --line: #252c34; --floor: #39424c;
+  --fg: #edf0f3; --sub: #a3adb8; --mute: #7b8692;
+  --bot: #f5c84c; --on-bot: #1a1405; --good: #63d08f; --bad: #f26a5f;
+  --accent: var(--bot);
+  --ease-in: cubic-bezier(0, 0, .2, 1);
+}
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+  font: 16px/1.5 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.screen { position: absolute; inset: 0; overflow: auto; }
+#list { padding: 28px 20px 48px; max-width: 520px; margin: 0 auto; box-sizing: border-box; position: relative; }
+
+/* 名前は字体を太く、幅を詰めて組む（ロゴの絵は作らない） */
+h1 { font-size: 40px; line-height: 1.05; font-weight: 800; font-stretch: 78%; letter-spacing: -0.035em; margin: 0 0 14px; }
+h2 { font-size: 20px; font-weight: 700; font-stretch: 88%; letter-spacing: -0.01em; margin: 32px 0 6px; }
+.lead { color: var(--fg); margin: 0 0 4px; }
+.sub { color: var(--sub); margin: 0 0 4px; }
+.me { color: var(--sub); font-size: 14px; margin: 0 0 8px; }
+.note { color: var(--sub); font-size: 14px; }
+.err { color: var(--bad); }
+.good { color: var(--good); }
+
+/* 一覧: 枠つきのカードにせず、細い線と余白で区切る */
+.rows { display: grid; border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 10px 4px;
+  text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  transition: background-color 150ms var(--ease-in), transform 100ms var(--ease-in); }
+.row:not(:disabled):hover { background: var(--deep1); }
+.row:not(:disabled):active { transform: translateY(1px); }
+.row:disabled { cursor: default; }
+.row b { display: block; font-size: 17px; font-weight: 600; }
+.row small { display: block; color: var(--sub); font-size: 14px; }
+.row:disabled b, .row:disabled small { color: var(--mute); }
+.chip { flex: none; font-size: 15px; font-weight: 700; color: var(--bot); }
+.row:disabled .chip { color: var(--mute); font-weight: 500; }
+
+.times { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0 0 14px; font-size: 15px; }
+.times dt { color: var(--sub); }
+.times dd { margin: 0; }
+
+/* 押す物: 主な行動だけボットの色で塗る。ほかは文字だけ */
+.btn { min-height: 48px; padding: 0 20px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); font-weight: 600;
+  transition: transform 100ms var(--ease-in), background-color 150ms var(--ease-in); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--bot); color: var(--on-bot); font-weight: 700; }
+.btn:not(.primary) { text-decoration: underline; text-decoration-color: var(--floor); text-underline-offset: 6px; }
+
+#play { display: grid; place-items: center; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+canvas { display: block; outline: none; touch-action: none; }
+#back, #mute { position: absolute; top: 8px; width: 44px; height: 44px; border: 0; border-radius: 4px; background: transparent; font-size: 18px; color: var(--sub); }
+#back { left: 8px; }
+#mute { right: 8px; }
+#mute svg { display: block; margin: auto; }
+
+/* 結果: 箱に入れず、世界を暗くした上に直接置く（数字の後ろは絵が見えないくらいまで暗く） */
+#result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14, 18, 22, .97); padding: 24px;
+  animation: in-fade 200ms var(--ease-in); }
+.panel { width: min(100%, 380px); box-sizing: border-box; }
+.panel h2 { margin: 0 0 8px; font-size: 40px; line-height: 1.05; font-weight: 800; font-stretch: 78%; letter-spacing: -0.035em;
+  animation: in-rise 225ms var(--ease-in); }
+.panel p { margin: 0 0 6px; color: var(--sub); }
+.panel .times { margin-top: 10px; font-size: 16px; }
+.acts { display: grid; gap: 4px; margin-top: 20px; justify-items: stretch; }
+@keyframes in-fade { from { opacity: 0; } }
+@keyframes in-rise { from { opacity: 0; transform: translateY(8px); } }
+
+#hint { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); width: min(calc(100% - 32px), 340px); margin: 0; padding: 8px 12px; box-sizing: border-box;
+  background: var(--bg); border-radius: 4px; text-align: center; font-weight: 600; pointer-events: none; }
