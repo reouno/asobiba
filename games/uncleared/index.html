@@ -268,7 +268,7 @@ function begin(n, ready) {
   const st = stOf(n);
   run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
-    fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, flash: null, trail: [], ahead: false, freeze: 0 } };
+    fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, trail: [], ahead: false, freeze: 0 } };
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
   if (ready) FX.count(false);
@@ -559,7 +559,6 @@ function landed(r, f, v, up) {
 function crashed(r, reason, p) {
   const X = r.fx;
   X.shake = reason === 'saw' ? 9 : reason === 'ground' ? 7 : 3;
-  X.flash = { c: '248,113,113', a: reason === 'time' ? 0.12 : 0.22 };
   const n = reason === 'saw' ? 16 : 10;
   for (let i = 0; i < n; i++) X.parts.push({ x: p.x, y: p.y * GAP + PR, vx: (Math.random() * 2 - 1) * 2.6, vy: Math.random() * 3 + 0.5, life: 24 + Math.random() * 14, c: reason === 'saw' ? '248,113,113' : '139,149,161', s: 3 });
   if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
@@ -704,14 +703,14 @@ function drawDiffLine(dTxt, dot3, oldTicks, y, sd) {
   g.textAlign = 'center';
 }
 const minus = (v) => diff(v).replace('-', '\u2212');
-// ③④ WIN!: 最初の 6 tick は画面がボットの黄色一色で、黒い WIN!。そのあと暗い画面に白い WIN!、自分のタイム、ボットとの差
+// ③④ WIN!: 暗くした画面に、WIN! が 1.15 倍の大きさ（画面の幅にほぼ収まる）から 8 tick で打ち込まれる（始めが速く終わりが遅く、行きすぎない）。
+// 画面全体の色を一瞬だけ切り替えることはしない（チカチカする。docs/art.md）。WIN! が収まってから、自分のタイムとボットとの差
 function drawWin(r, R, k) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const yel = k < 6, S = fitSize('WIN!', 0.85, 800), y = H * 0.26;
-  if (yel) { g.fillStyle = '#fde047'; g.fillRect(0, 0, W, H); }
+  const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.15 - 0.15 * e);
   if (!R.sounded) { R.sounded = true; SND.pass(); }
-  g.fillStyle = yel ? '#0f1216' : '#f4f6f8'; g.font = FONT(S, 800); tight(S); g.fillText('WIN!', W / 2, y); loose();
-  if (yel) return;
+  g.fillStyle = '#f4f6f8'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
+  if (k < 12) return;
   const st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8;
   g.fillStyle = '#f4f6f8'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
   drawDiffLine(minus(r.endTick - R.botT), '253,224,71', R.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
@@ -739,11 +738,6 @@ function drawBestFly(r, R, j, slot) {
   const cx = Math.min(W - 20 - half, W / 2 + (cx1 - W / 2) * (1 - Math.pow(1 - x, 5)));
   g.fillText(txt, cx, y0 + (slot.y - y0) * e);
   loose();
-}
-function drawFlash(X) {
-  if (!X.flash) return;
-  g.fillStyle = `rgba(${X.flash.c},${X.flash.a})`; g.fillRect(0, 0, W, H);
-  X.flash.a *= 0.84; if (X.flash.a < 0.01) X.flash = null;
 }
 const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
 
@@ -845,7 +839,7 @@ function draw() {
     if (q) drawGhost(gh, q, sy, t);
     g.fillStyle = '#f4f6f8'; drawBall(r, p, py, t);
   }
-  if (NEW) { overtake(r, p, sy, t); drawParts(X, sy); g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); if (!take) drawGauge(r, p, t); drawFlash(X); }
+  if (NEW) { overtake(r, p, sy, t); drawParts(X, sy); g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); if (!take) drawGauge(r, p, t); }
 
   // 上の情報
   g.textBaseline = 'middle'; g.textAlign = 'center';
