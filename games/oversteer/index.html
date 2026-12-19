@@ -63,7 +63,7 @@
   <h2>Controls</h2>
   <div class="opts">
     <div class="opt" id="steerRow" hidden><span>Steer</span><button class="seg" data-steer="touch">Touch</button><button class="seg" data-steer="tilt">Tilt</button></div>
-    <div class="opt"><span>View</span><button class="seg" data-view="road">Follow road</button><button class="seg" data-view="fixed">Fixed</button></div>
+    <div class="opt"><span>View</span><button class="seg" data-view="road">Follow car</button><button class="seg" data-view="fixed">Fixed</button></div>
   </div>
   <p class="note" id="optNote"></p>
   <h2>Levels</h2>
@@ -508,7 +508,7 @@ function drawBot(r, q, t) {
 
 /**
  * カメラ（見た目だけ。1 tick に1回）。自分の車の動きだけを見る（ボットの影やコースの形は使わない）。
- * 'road'（Follow road）: 自分の車の進む向きを上にする。進む向きを一度ならし（s1）、カメラはそれをさらにゆっくり追う。
+ * 'road'（Follow car）: 自分の車の進む向きを上にする。進む向きを一度ならし（s1）、カメラはそれをさらにゆっくり追う。
  *   回る速さは毎秒 76 度まで。切るたび・滑るたびの細かい揺れは、ならしで消す。
  *   （前の版は先の道の向きを追っていたので、自分の切り方と関係なく回り、道に沿って走るボットに合わせて回るように見えた）
  * 'fixed': 画面は回らない（コースの最初の向きが上）
@@ -518,9 +518,13 @@ function moveCam(r) {
   const c = r.car;
   r.cam.x = c.x; r.cam.y = c.y;
   if (OPT.view === 'fixed') { r.cam.a = -Math.PI / 2; return; }
-  const sp = Math.hypot(c.vx, c.vy), dir = sp > 0.8 ? Math.atan2(c.vy, c.vx) : c.h;
   if (r.cam.s1 == null) r.cam.s1 = r.cam.a;
-  r.cam.s1 += wrapA(dir - r.cam.s1) * 0.06;
+  // 走っている間だけ進む向きを取り込む。終わったあと（壁、ゴール後の惰性）は、最後の向きのまま追い終えるだけ
+  // （止まった車の向きに切り替えると、終わりの演出の間に画面が回ってしまう）
+  if (r.state === 'drive') {
+    const sp = Math.hypot(c.vx, c.vy), dir = sp > 0.8 ? Math.atan2(c.vy, c.vx) : c.h;
+    r.cam.s1 += wrapA(dir - r.cam.s1) * 0.06;
+  }
   r.cam.a += Math.max(-0.022, Math.min(0.022, wrapA(r.cam.s1 - r.cam.a) * 0.1));
 }
 function draw() {
