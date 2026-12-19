@@ -327,7 +327,7 @@ function begin(n) {
   run = { n, st, state: 'ready', wait: COUNT, tick: 0, car, inputs: [], steer: 0, acc: 0, last: performance.now(),
     botT: l.ai.ticks, best: mine, bot: trace(st, l.ai.inputs), mineTr: mine ? trace(st, mine.inputs) : null,
     cam: { x: car.x, y: car.y, a: OPT.view === 'fixed' ? -Math.PI / 2 : car.h }, skids: [], rear: null, skidSnd: 0,
-    fx: { freeze: 0, holdTo: 0, shake: 0, parts: [], trail: [], ahead: false, reveal: null }, shown: false };
+    fx: { freeze: 0, holdTo: 0, parts: [], trail: [], ahead: false, reveal: null }, shown: false };
   FX.count(false);
   show();
 }
@@ -495,7 +495,7 @@ function draw() {
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   g.fillStyle = '#0e1216'; g.fillRect(0, 0, W, H);
   // ざらつき（記録の演出の間は数字の後ろになるので敷かない。docs/art.md 1節）
-  grain(g, 0, 0, W, H, 0.03 * (X.reveal ? Math.max(0, 1 - (t - X.reveal.t0) / 12) : 1));
+  if (!X.reveal) grain(g, 0, 0, W, H);
   g.save();
   { const [ox, oy] = shakeOffset(X, t); g.translate(ox, oy); }
   g.translate(W / 2, H * (OPT.view === 'fixed' ? 0.56 : 0.68)); g.scale(ZOOM, ZOOM); g.rotate(-(r.cam.a + Math.PI / 2)); g.translate(-r.cam.x, -r.cam.y);

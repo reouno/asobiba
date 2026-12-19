@@ -227,7 +227,7 @@ function begin(n, ready) {
   const st = stOf(n);
   run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
-    fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, trail: [], ahead: false, freeze: 0 } };
+    fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], trail: [], ahead: false, freeze: 0 } };
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '245,200,76', label: 'Bot' });
   if (ready) FX.count(false);
@@ -764,8 +764,8 @@ function draw() {
       g.moveTo(x0, yb); g.lineTo(x1, yb); g.moveTo(x0, yb); g.lineTo(x1, yn);
     }
     g.stroke();
-    // ざらつき（記録の演出に入ったら、数字の後ろにならないよう 12 tick で消す）
-    grain(g, 0, 0, W, H, 0.03 * (X.reveal ? Math.max(0, 1 - (t - X.reveal.t0) / 12) : 1));
+    // ざらつき（記録の演出に入ったら、数字の後ろにならないよう敷かない）
+    if (!X.reveal) grain(g, 0, 0, W, H);
   }
   // 揺れ（地面や丸ノコで終わったとき）。上の数字の帯は揺らさない
   if (NEW) { const [ox, oy] = shakeOffset(X, t); g.translate(ox, oy); }
