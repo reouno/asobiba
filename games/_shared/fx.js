@@ -72,6 +72,9 @@
     win: function () { [392, 523, 659, 784].forEach(function (f, i) { setTimeout(function () { tone(f, 0.16, 'square', 0.1); }, i * 80); }); },
     coin: function () { tone(988, 0.06, 'square', 0.07); setTimeout(function () { tone(1319, 0.12, 'square', 0.07); }, 60); },
     blip: function (n) { tone(520 * Math.pow(2, (n % 24) / 24), 0.08, 'triangle', 0.15); },
+    /** 素の音（ゲームごとに組み合わせる）。tone(周波数, 長さ, 波形, 音量, 終わりの周波数)、noise(長さ, 音量, 帯域の中心, 鋭さ) */
+    tone: tone,
+    noise: noise,
     levelUp: function () { [330, 440, 660].forEach(function (f, i) { setTimeout(function () { tone(f, 0.14, 'sawtooth', 0.1); }, i * 70); }); },
     editor: editor
   };
