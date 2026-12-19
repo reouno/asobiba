@@ -64,7 +64,7 @@ canvas { display: block; outline: none; touch-action: none; }
 #mute svg { display: block; margin: auto; }
 
 /* 結果: 箱に入れず、世界を暗くした上に直接置く（数字の後ろは絵が見えないくらいまで暗く） */
-#result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14, 18, 22, .94); padding: 24px;
+#result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14, 18, 22, .97); padding: 24px;
   animation: in-fade 200ms var(--ease-in); }
 .panel { width: min(100%, 380px); box-sizing: border-box; }
 .panel h2 { margin: 0 0 8px; font-size: 40px; line-height: 1.05; font-weight: 800; font-stretch: 78%; letter-spacing: -0.035em;
