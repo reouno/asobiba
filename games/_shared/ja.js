@@ -291,6 +291,16 @@ const DICT = {
   'Some wind changes direction.': '向きの変わる風がある。',
   'Dotted platforms come and go. Land when they are solid.': '点線の足場は消えたり出たりする。実線のときに着地して。',
 
+  // ---- Oversteer（試作。一覧に出さない） ----
+  'Oversteer game': 'Oversteer のゲーム画面',
+  'Your times are saved on this device only.': 'タイムはこの端末にだけ残る。',
+  'Finish a level to open the next one.': 'ゴールすると次のレベルが開く。',
+  'Hold the left or right side to steer. Touch a wall and the run is over.': '画面の左か右を押しているあいだ曲がる。壁に触れたら終わり。',
+  'The faster you go, the more the car slides. Turn in early.': '速いほど車は横に滑る。早めに曲がり始めて。',
+  'Hit the wall': '壁に当たった',
+  "Couldn't load the levels.": 'レベルを読み込めなかった。',
+  'Out of time': '時間切れ',
+
   // ---- Downbeat（ゲーム） ----
   'Downbeat game': 'Downbeat のゲーム画面',
   'Tap when a ring lands on the circle.': 'リングが円に重なった瞬間にタップ。',
@@ -400,6 +410,8 @@ const PATTERNS = [
   // 対戦の結果表：名前 · swatter / · swatted、末尾に CPU
   // （t() が空白を1つにまとめてから引くので、'  CPU' もここでは ' CPU'）
   [/^(.+?)( · swatter| · swatted)?( CPU)?$/, (m) => (m[2] || m[3] || m[1] === 'You' ? keep(m[1]) + (m[2] === ' · swatter' ? '・ハエたたき' : m[2] ? '・撃沈' : '') + (m[3] ? '  CPU' : '') : null)],
+  // Oversteer
+  [/^A bot has driven all (\d+) levels\.$/, (m) => 'botは' + m[1] + 'レベルを全部走りきった。'],
   // Uncleared
   [/^Player #(\d+)$/, (m) => 'プレイヤー #' + m[1]],
   [/^You are Player #(\d+)\.$/, (m) => 'あなたは プレイヤー #' + m[1] + '。'],
