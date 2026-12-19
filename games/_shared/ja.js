@@ -298,6 +298,7 @@ const DICT = {
   'Hold the left or right side to steer. Touch a wall and the run is over.': '画面の左か右を押しているあいだ曲がる。壁に触れたら終わり。',
   'The faster you go, the more the car slides. Turn in early.': '速いほど車は横に滑る。早めに曲がり始めて。',
   'Hit the wall': '壁に当たった',
+  "Couldn't load the levels.": 'レベルを読み込めなかった。',
   'Out of time': '時間切れ',
 
   // ---- Downbeat（ゲーム） ----

@@ -2,7 +2,7 @@
  * Oversteer の中身（ゲーム画面・試験用スクリプトで共通。あとでサーバーの検算にも使う）。
  * レベル n は種から決まり、動きはすべて「レベル開始からの tick（1/60 秒）」と入力だけで決まる。
  * 同じレベルと同じ入力なら、どこで動かしても同じ結果になるように、三角関数は自前の多項式で計算する
- * （Math.sin / Math.cos はブラウザごとに丸めが違いうる）。使う演算は + - * / と Math.sqrt（どの環境でも正しく丸める）。
+ * （Math.sin / Math.cos / Math.pow はブラウザごとに丸めが違いうる）。使う演算は + - * / と Math.sqrt、Math.floor、Math.round だけ。
  *
  * 遊び方: 車は勝手に前へ加速する。入力は「左に切る / 右に切る / まっすぐ」だけ。
  * 速いほどタイヤが横に流れ（ドリフト）、流れている間は速さが落ちる。壁に触れたら終わり。
@@ -68,7 +68,7 @@ export function level(n, v = 0) {
 function build(n, v, tries) {
   const R = rng(n * 7919 + v * 104729 + tries * 1299709 + 17);
   const u = clamp((n - 1) / 40, 0, 1); // 難しさ（レベル 41 で頭打ち）
-  const width = Math.round(lerp(128, 74, Math.pow(u, 0.8)));
+  const width = Math.round(lerp(128, 74, Math.sqrt(u)));
   const rmin = Math.max(width * 0.62, lerp(150, 50, u));
   const rmax = lerp(360, 220, u);
   const segs = Math.round(lerp(9, 18, u)) + Math.floor(R() * 3);
@@ -119,7 +119,7 @@ function build(n, v, tries) {
         // 同じ向きばかり続けない（続けるとコースが渦になりやすい）
         let side = R() < 0.5 ? -1 : 1;
         if (side === lastSide && R() < 0.55) side = -side;
-        const rad = lerp(rmin, rmax, Math.pow(R(), 1.6));
+        const q = R(), rad = lerp(rmin, rmax, q * Math.sqrt(q));
         const ang = lerp(0.6, lerp(2.2, 3.0, u), R());
         // S 字（切り返し）: 難しいレベルほど増える
         if (R() < lerp(0.15, 0.45, u)) {

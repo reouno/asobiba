@@ -28,6 +28,8 @@
   .times dt { color: var(--sub); }
   .times dd { margin: 0; font-variant-numeric: tabular-nums; }
   .note { color: var(--sub); font-size: 14px; }
+  .err { color: var(--bad); }
+  .err .btn { margin-left: 8px; color: var(--fg); }
   .btn { min-height: 48px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #062033; font-weight: 700; }
   #play { display: grid; place-items: center; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -52,6 +54,7 @@
   <h1>Oversteer</h1>
   <p class="lead" id="lead"></p>
   <p class="sub">Every level is timed. The bot's time is the one to beat.</p>
+  <p class="err" id="err" hidden>Couldn't load the levels. <button class="btn" id="retry">Try again</button></p>
   <h2>Levels</h2>
   <div class="rows" id="levels"></div>
   <p class="note" id="more"></p>
@@ -118,12 +121,16 @@ function saveBest(n, ticks, inputs) {
   BEST[n] = { ticks, inputs, ok: LV.version };
   try { localStorage.setItem(KEY, JSON.stringify(BEST)); } catch (e) {}
 }
-const unlocked = () => { let u = 1; while (u < LEVELS && BEST[u]) u++; return u; };
+const unlocked = () => { let u = 1; while (u < LEVELS && bestOf(u)) u++; return u; };
 
 async function load() {
-  if (!LV) LV = await (await fetch('levels.json')).json();
+  $('err').hidden = true;
+  try {
+    if (!LV) { const res = await fetch('levels.json'); if (!res.ok) throw new Error(res.status); LV = await res.json(); }
+  } catch (e) { $('err').hidden = false; return; }
   renderList();
 }
+$('retry').addEventListener('click', () => load());
 function renderList() {
   $('lead').textContent = `A bot has driven all ${LEVELS} levels.`;
   const box = $('levels'); box.textContent = '';
@@ -437,7 +444,8 @@ function draw() {
   g.textBaseline = 'middle'; g.textAlign = 'center';
   const minPx = 14 / scale, small = Math.max(16, minPx), big = Math.max(26, small * 1.4);
   const y1 = Math.max(20, 4 + small * 0.6), y2 = Math.max(48, y1 + small * 0.6 + big * 0.6), y3 = Math.max(74, y2 + big * 0.6 + small * 0.65);
-  if (!take) { g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, Math.max(86, y3 + small * 0.6 + 4)); }
+  const band = Math.max(86, y3 + small * 0.6 + 4), y4 = band + small * 0.9;
+  if (!take) { g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, y4 + small * 0.9); }
   const shown = r.state === 'dead' || r.state === 'won' ? r.endTick : t;
   if (!take) { g.fillStyle = '#b6bec8'; g.font = FONT(small, 500); g.fillText(`Level ${r.n}`, W / 2, y1); }
   g.fillStyle = '#f4f6f8';
@@ -473,7 +481,7 @@ function draw() {
     if (bt != null) {
       const dv = Math.round(t - bt);
       g.font = FONT(small, 600); g.fillStyle = dv < 0 ? '#4ade80' : '#b6bec8';
-      g.fillText(`${diff(dv)} vs bot`, W / 2, Math.max(86, y3 + small * 0.6 + 4) + small);
+      g.fillText(`${diff(dv)} vs bot`, W / 2, y4);
       // ボットの前に出た瞬間だけ、小さく鳴らす
       if (dv < 0 && !X.ahead) SND.pass();
       X.ahead = dv < 0;
