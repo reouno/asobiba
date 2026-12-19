@@ -727,14 +727,18 @@ function drawBestFly(r, R, j, slot) {
     return;
   }
   if (!slot || j >= 44) return;
-  // 飛ぶ: 始めと終わりがゆっくりで、行きすぎない
-  const x = Math.min(1, (j - 30) / 14), e = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-  const sz = S + (slot.size - S) * e;
-  g.font = FONT(S, 700); tight(S); const w0 = g.measureText(txt).width; loose();
+  // 飛ぶ: 始めが速く終わりが遅く、行きすぎない。数字の真ん中を、欄の数字の真ん中へまっすぐ動かす（ラベルの文字を横切らない）
+  const x = Math.min(1, (j - 30) / 14), e = 1 - Math.pow(1 - x, 3);
+  // 大きさは位置より先に縮める（欄に近づく頃には、ほぼ欄の大きさ）
+  const sz = S + (slot.size - S) * (1 - Math.pow(1 - x, 6));
+  g.font = FONT(slot.size, 700); const cx1 = slot.x + g.measureText(txt).width / 2;
   g.font = FONT(sz, 700); tight(sz * (1 - e));
-  g.textAlign = 'left'; g.fillStyle = '#f4f6f8';
-  g.fillText(txt, (W / 2 - w0 / 2) + (slot.x - (W / 2 - w0 / 2)) * e, y0 + (slot.y - y0) * e);
-  loose(); g.textAlign = 'center';
+  g.textAlign = 'center'; g.fillStyle = '#f4f6f8';
+  // 大きさが先に縮むので、欄に近づく頃には「Your best」の文字に重ならない。右の端は画面の中に収める
+  const half = g.measureText(txt).width / 2;
+  const cx = Math.min(W - 20 - half, W / 2 + (cx1 - W / 2) * (1 - Math.pow(1 - x, 5)));
+  g.fillText(txt, cx, y0 + (slot.y - y0) * e);
+  loose();
 }
 function drawFlash(X) {
   if (!X.flash) return;
