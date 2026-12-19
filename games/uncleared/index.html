@@ -565,7 +565,7 @@ function crashed(r, reason, p) {
   if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
 }
 function cleared(r) {
-  const X = r.fx, p = where(), bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
+  const X = r.fx, bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
   const beatBot = r.tick < bot, beatBest = !!m && r.tick < m.ticks;
   if (beatBot || beatBest) {
     // クリアしたときの4つ（docs/art.md）: ②ベスト更新、③ボットに勝った、④その両方。①クリアだけは下の CLEARED。
@@ -578,8 +578,8 @@ function cleared(r) {
     else SND.pass();
     return;
   }
+  // ①クリアだけ: CLEARED の文字と音だけ（粒は出さない。docs/art.md）
   FX.win();
-  for (let i = 0; i < 14; i++) X.parts.push({ x: p.x, y: p.y * GAP, vx: (Math.random() * 2 - 1) * 2, vy: Math.random() * 2.4 + 0.6, life: 30 + Math.random() * 16, c: '253,224,71', s: 3 });
 }
 // 玉: 跳んだ瞬間は縦に伸び、着いた瞬間は横につぶれる。空中は速さの向きに少しだけ伸びる
 function drawBall(r, p, py, t) {
@@ -907,8 +907,9 @@ function draw() {
       const lab = q.mine + ' ', lw = g.measureText(lab).width;
       g.fillText(lab, xx, y3);
       slot = { x: xx + lw, y: y3, size: parseFloat(g.font.match(/(\d+(?:\.\d+)?)px/)[1]) };
-      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.fillStyle = '#4ade80'; g.fillText(fmt(r.endTick), slot.x, y3); }
-      else g.fillText(fmt(B.oldBest), slot.x, y3);
+      // 数字が飛び始めたら前の数字は消す（2つの数字が重ならない）。収まったら、飛んできた数字と同じ太さで緑に
+      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = FONT(slot.size, 700); g.fillStyle = '#4ade80'; g.fillText(fmt(r.endTick), slot.x, y3); }
+      else if (j < 30) g.fillText(fmt(B.oldBest), slot.x, y3);
     } else g.fillText(q.s, xx, y3);
     x0 += g.measureText(q.s).width + dot * 2 + 6 + gap;
   }
