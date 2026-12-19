@@ -32,13 +32,15 @@ const strokes = new Map();
 function stroke(col, v) {
   const key = col + v;
   if (strokes.has(key)) return strokes.get(key);
+  // 一画は絵の左端から右端までいっぱいに描く（足場の見た目の端を、乗れる所の端と合わせるため）
   const SW = 256, SH = 40, c = canvas(SW, SH), g = c.getContext('2d'), rnd = rng(31 + v * 977);
-  const x0 = 4, x1 = SW - 3, w = 24, hairs = 26;
+  const x0 = 1, x1 = SW - 1, w = 24, hairs = 26;
   g.lineCap = 'round';
   for (let h = 0; h < hairs; h++) {
     const off = (h / (hairs - 1) - 0.5) * w, edge = Math.abs(off) / w * 2;
-    // 端の毛ほど早く切れる（抜けがかすれる）。ところどころ墨が切れる（かすれの筋）
-    const stop = 1 - rnd() * 0.45 * (edge * edge + 0.1), start = 0.05 * edge * edge + rnd() * 0.02;
+    // 上下の端の毛ほど早く切れる（抜けがかすれる）。真ん中の毛は左端から右端まで届かせる（見た目の端＝乗れる所の端）。
+    // ところどころ墨が切れる（かすれの筋）のも上下の端の毛だけで、真ん中は途切れさせない
+    const mid = edge < 0.5, stop = mid ? 1 : 1 - rnd() * 0.45 * (edge * edge + 0.1), start = mid ? 0 : 0.05 * edge * edge + rnd() * 0.02;
     g.strokeStyle = `rgba(${col},${0.55 + rnd() * 0.45})`; g.lineWidth = 1.1 + rnd() * 0.5;
     g.beginPath();
     let pen = false;
@@ -46,7 +48,7 @@ function stroke(col, v) {
       // 太さ: 入りで押さえて太く、胴はほぼ同じ太さで少し揺れ、終わりで少し細る（矢印のように尖らせない）
       const t = start + (k / 32) * (stop - start), th = (0.82 + 0.3 * Math.exp(-t * 10)) * (1 - Math.pow(t, 5) * 0.35) * (1 + 0.07 * Math.sin(t * 7 + v));
       const x = x0 + (x1 - x0) * t, y = SH / 2 + off * th + Math.sin(t * 2.6 + v) * 1.2 + (rnd() - 0.5) * 0.5;
-      const dry = t > 0.35 && rnd() < 0.05 + edge * 0.12;
+      const dry = !mid && t > 0.35 && rnd() < 0.05 + edge * 0.12;
       if (!pen || dry) { g.moveTo(x, y); pen = true; } else g.lineTo(x, y);
     }
     g.stroke();

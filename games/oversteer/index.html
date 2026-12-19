@@ -593,7 +593,6 @@ function draw() {
   if (hintEl.dataset.s !== hint) { hintEl.dataset.s = hint; hintEl.textContent = hint; hintEl.hidden = !hint; }
 
   if (B && B.bot && j < 10) { g.fillStyle = `rgba(${C.paper3},${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
-  if (R && R.bot) drawCracker(R, rk);
   if (take && tr >= 0) drawWinToBest(r, take, tr);
   else if (take) drawWin(r, take, rk);
   else if (B) drawBestFly(r, B, j, slot);
@@ -641,6 +640,8 @@ function drawWin(r, R, k) {
   if (!R.sounded) { R.sounded = true; SND.pass(); }
   slash(g, W, H, L.cy - L.S * 0.02, k);
   g.fillStyle = C.ink; g.font = NUM(sz); g.fillText('勝', W / 2, L.cy);
+  // しぶきは一度に出て動かない（墨が飛ぶ音を1回）
+  if (k >= 3 && !R.splat) { R.splat = true; SND.pop(); }
   if (k >= 3) { splat(g, W / 2 + L.S * 0.34, L.cy - L.S * 0.36, L.S * 0.12, 7, 16); splat(g, W / 2 - L.S * 0.4, L.cy + L.S * 0.3, L.S * 0.07, 19, 10); }
   // 日本語のときは、訳の「勝ち！」が勝の字と同じことを2度言うので、WIN! を出さない
   if (!JA()) { g.font = FONT(L.ws, 800); tight(L.ws); g.fillText('WIN!', W / 2, L.wy); loose(); }
@@ -657,22 +658,6 @@ function drawWinToBest(r, R, tr) {
   const txt = fmt(r.endTick), S2 = fitSize(txt, 0.55, 700, BIG);
   const sz = L.st + (S2 - L.st) * eout;
   g.font = BIG(sz); tight(sz * eout); g.fillText(txt, W / 2, L.ty + (H * 0.3 - L.ty) * eout); loose();
-}
-// クラッカー: 勝った瞬間、下の左右の角から紙の切れが1回だけはじけ、重さと空気の抵抗で舞って落ちる。色は役目の色（墨、朱、緑青）
-function drawCracker(R, k) {
-  if (!R.paper) {
-    R.paper = []; SND.pop();
-    for (const side of [-1, 1]) for (let i = 0; i < 26; i++) {
-      const ang = (-Math.PI / 2) + side * (0.25 + Math.random() * 0.45), sp = 22 + Math.random() * 10;
-      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: [C.ink, C.shu, C.good][i % 3], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
-    }
-  }
-  for (R.pk ??= 0; R.pk < k; R.pk++) for (const q of R.paper) { q.vy += 0.35; q.vx *= 0.96; q.vy *= q.vy > 3 ? 0.94 : 0.97; q.x += q.vx + Math.sin(R.pk * 0.25 + q.ph) * 0.8; q.y += q.vy; q.rot += q.vr; }
-  for (const q of R.paper) {
-    if (q.y > H + 20) continue;
-    g.save(); g.translate(q.x, q.y); g.rotate(q.rot); g.scale(1, Math.cos(k * 0.3 + q.ph));
-    g.fillStyle = q.c; g.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); g.restore();
-  }
 }
 function drawBestFly(r, R, j, slot) {
   const txt = fmt(r.endTick), S = fitSize(txt, 0.55, 700, BIG), y0 = H * 0.3;
