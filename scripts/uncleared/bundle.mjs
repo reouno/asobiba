@@ -30,7 +30,7 @@ for (const f of ['sim.js', 'levels.json']) copyFileSync(join(game, f), join(work
 copyFileSync(join(root, 'games/_sdk/portal-sdk.js'), join(work, '_sdk/portal-sdk.js'));
 for (const f of ['fx.js', 'ja.js', 'look.js', 'bot-game.css']) copyFileSync(join(root, 'games/_shared', f), join(work, '_shared', f));
 mkdirSync(join(work, '_shared/fonts'));
-for (const f of ['archivo.woff2', 'OFL-Archivo.txt']) copyFileSync(join(root, 'games/_shared/fonts', f), join(work, '_shared/fonts', f));
+for (const f of ['archivo.woff2', 'OFL-Archivo.txt', 'yuji-syuku-num.woff2', 'yuji-boku-kan.woff2', 'OFL-Yuji.txt']) copyFileSync(join(root, 'games/_shared/fonts', f), join(work, '_shared/fonts', f));
 
 const outDir = join(root, 'dist-bundles');
 mkdirSync(outDir, { recursive: true });

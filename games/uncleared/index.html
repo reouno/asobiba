@@ -6,6 +6,8 @@
 <meta name="robots" content="noindex">
 <title>Uncleared</title>
 <link rel="preload" href="../_shared/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../_shared/fonts/yuji-syuku-num.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../_shared/fonts/yuji-boku-kan.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../_shared/bot-game.css">
 <style>
   .runbox p { margin: 0 0 10px; }
@@ -58,7 +60,7 @@
  * プレイ中は、AI と自分の最速の動きを半透明のゴーストで重ねる。
  * 単体で開く前提のページなので、結果はゲームの中で出す（ポータルには埋め込まない）。
  */
-import { FONT, grain, shakeStart, shakeOffset, jit } from '../_shared/look.js';
+import { C, FONT, NUM, brush, seal, splat, paper, paperPart, slash, shakeStart, shakeOffset, jit } from '../_shared/look.js';
 import { W, GAP, PR, TPS, V0, TMIN, TMAX, RESPAWN, RUN_LEVELS, INTRO, level, platX, sawX, posOn, windAt, solidAt, landWidth,
   deadline, trace, tracePos, airStart, airTick, burnOf, widthsFrom } from './sim.js';
 
@@ -79,7 +81,7 @@ function source() {
 }
 const SRC = source();
 
-// ---- 見た目。標準は新しい見た目（手応えと追う相手の見せ方、docs/art.md）。?look=old で前の見た目、?look=new で新しい方へ戻す。端末に覚える。
+// ---- 見た目。標準は新しい見た目（紙と墨、docs/art.md）。?look=old で前の見た目、?look=new で新しい方へ戻す。端末に覚える。
 // 動きの決まり（sim.js）、入力、記録には触れない。描き方と音だけが変わる
 // 覚える場所は標準を切り替えたときに変えた（前の 'uncleared:look' に試しで残った old を持ち越さない）
 function lookOf() {
@@ -90,6 +92,12 @@ function lookOf() {
 }
 const NEW = lookOf();
 document.body.classList.toggle('look-new', NEW);
+document.body.classList.toggle('look-old', !NEW);
+// 色。新しい見た目は紙と墨（look.js の C）、前の見た目は暗い地
+const P = NEW ? { bg: C.paper, fg: C.ink, sub: C.sub, bad: C.shu, good: C.good, bot: C.shu, bot3: C.shu3, mine3: C.ink3, part: C.ink3 }
+  : { bg: '#0e1216', fg: '#edf0f3', sub: '#a3adb8', bad: '#f26a5f', good: '#63d08f', bot: '#f5c84c', bot3: '245,200,76', mine3: '237,240,243', part: '123,134,146' };
+// 大きな数字の字体。新しい見た目は筆の字
+const BIG = (s, w = 700) => (NEW ? NUM(s * 1.15) : FONT(s, w));
 
 // ---- 自分の番号（端末に覚える。名前はサーバーが付ける） ----
 function playerId() {
@@ -229,7 +237,7 @@ function begin(n, ready) {
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
     fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], trail: [], ahead: false, freeze: 0 } };
   pressing = false;
-  run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '245,200,76', label: 'Bot' });
+  run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: P.bot3, label: 'Bot' });
   if (ready) FX.count(false);
   // 通しの途中（次のレベル、落ちたあと）は時計を止めないので、数えずに音と輪だけで始まりを知らせる
   else { run.go = true; FX.count(true); }
@@ -247,7 +255,7 @@ async function loadMine(n) {
 }
 async function addMine(r, n) {
   const m = await loadMine(n);
-  if (m && run === r) r.ghosts.unshift({ segs: trace(r.st, m.taps), color: '237,240,243', label: 'Best' });
+  if (m && run === r) r.ghosts.unshift({ segs: trace(r.st, m.taps), color: P.mine3, label: 'Best' });
 }
 
 function toList() { cancelAnimationFrame(raf); run = null; full = null; hintEl.hidden = true; hintEl.dataset.s = ''; $('play').hidden = true; $('list').hidden = false; load(); }
@@ -512,9 +520,9 @@ function landed(r, f, v, up) {
   const X = r.fx, k = Math.min(1, v / 0.12);
   X.landAt = r.tick; X.landV = k; X.landF = f;
   if (f > 0) X.dips[f] = { t: r.tick, a: 1.5 + k * 3.5 };
-  // 着いた所から小さな粒（足場の色をくすませた灰）
+  // 着いた所から小さな墨の粒
   const x = posOn(r.st, f, r.dx, r.tick);
-  for (let i = 0; i < 3 + Math.round(k * 5); i++) X.parts.push({ x, y: f * GAP, vx: (Math.random() * 2 - 1) * (0.6 + k * 1.4), vy: Math.random() * 1.2 + 0.3, life: 18 + Math.random() * 10, c: '123,134,146', s: 2 });
+  for (let i = 0; i < 3 + Math.round(k * 5); i++) X.parts.push({ x, y: f * GAP, vx: (Math.random() * 2 - 1) * (0.6 + k * 1.4), vy: Math.random() * 1.2 + 0.3, life: 18 + Math.random() * 10, c: C.ink3, s: 2 });
   SND.land(v, up);
 }
 function crashed(r, reason, p) {
@@ -522,7 +530,7 @@ function crashed(r, reason, p) {
   // 大の段: 地面は下向き、丸ノコは横向きに、なめらかに減る揺れ（docs/art.md 1節）
   if (reason === 'saw') shakeStart(X, r.tick, 8, 0, 18); else if (reason === 'ground') shakeStart(X, r.tick, 7, Math.PI / 2, 16); else shakeStart(X, r.tick, 3, Math.PI / 2, 6);
   const n = reason === 'saw' ? 16 : 10;
-  for (let i = 0; i < n; i++) X.parts.push({ x: p.x, y: p.y * GAP + PR, vx: (Math.random() * 2 - 1) * 2.6, vy: Math.random() * 3 + 0.5, life: 24 + Math.random() * 14, c: reason === 'saw' ? '242,106,95' : '123,134,146', s: 3 });
+  for (let i = 0; i < n; i++) X.parts.push({ x: p.x, y: p.y * GAP + PR, vx: (Math.random() * 2 - 1) * 2.6, vy: Math.random() * 3 + 0.5, life: 24 + Math.random() * 14, c: C.ink3, s: reason === 'saw' ? 3.5 : 3 });
   if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
 }
 function cleared(r) {
@@ -561,9 +569,9 @@ function drawBall(r, p, py, t) {
 }
 // 目（docs/art.md）: 上向きの力がかかっている間は上、落ちている間は下を見る。丸ノコが近いと細くなる。終わったら ×
 function drawEyes(r, p, t) {
-  g.fillStyle = '#0e1216';
+  g.fillStyle = P.bg;
   if (r.state === 'dead') {
-    g.strokeStyle = '#0e1216'; g.lineWidth = 1.4;
+    g.strokeStyle = P.bg; g.lineWidth = 1.4;
     for (const ex of [-3, 3]) { g.beginPath(); g.moveTo(ex - 1.6, -PR - 2.6); g.lineTo(ex + 1.6, -PR + 0.6); g.moveTo(ex + 1.6, -PR - 2.6); g.lineTo(ex - 1.6, -PR + 0.6); g.stroke(); }
     return;
   }
@@ -579,18 +587,16 @@ function drawEyes(r, p, t) {
   }
   g.fillRect(-4, -PR - 3 + dy + (4 - h) / 2, 2, h); g.fillRect(2, -PR - 3 + dy + (4 - h) / 2, 2, h);
 }
-// ボットの影は、塗りの玉ではなく黄色の輪と、通った跡の点。自分のベストは今まで通りの薄い白
+// ボットの影は朱の判子（機）と、通った跡の朱の点。自分のベストは薄墨の玉
 function drawGhost(gh, q, sy, t) {
   const x = q.x, y = sy(q.y * GAP) - PR;
-  if (gh.label !== 'Bot') { g.fillStyle = `rgba(${gh.color},.3)`; g.beginPath(); g.arc(x, y, PR, 0, Math.PI * 2); g.fill(); return; }
+  if (gh.label !== 'Bot') { g.fillStyle = `rgba(${gh.color},.22)`; g.beginPath(); g.arc(x, y, PR, 0, Math.PI * 2); g.fill(); return; }
   const tr = run.fx.trail;
   if (!tr.length || t - tr[tr.length - 1].t >= 4) { tr.push({ t, x, wy: q.y }); if (tr.length > 7) tr.shift(); }
   // 跡は、計器に打った点のように同じ濃さ・同じ大きさで並べる（薄れていくグラデーションにしない）
-  g.fillStyle = 'rgba(245,200,76,.4)';
+  g.fillStyle = `rgba(${C.shu3},.45)`;
   for (let i = 0; i < tr.length - 1; i++) { g.beginPath(); g.arc(tr[i].x, sy(tr[i].wy * GAP) - PR, 1.6, 0, Math.PI * 2); g.fill(); }
-  g.strokeStyle = 'rgba(245,200,76,.85)'; g.lineWidth = 2;
-  g.beginPath(); g.arc(x, y, PR - 1, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = 'rgba(245,200,76,.85)'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+  seal(g, x, y, PR * 2 + 1, 0.08);
 }
 // ボットより上の階に着いた瞬間（同じ時刻で）、ボットの影から輪を出して小さく鳴らす
 function overtake(r, p, sy, t) {
@@ -607,14 +613,15 @@ function overtake(r, p, sy, t) {
   // 空中は数えない（跳んだだけで外すこともある）。足場に着いて、ボットより上の階にいるときだけ「抜いた」
   if (r.state !== 'stand') return;
   const ahead = r.f > q.y + 0.05;
-  if (ahead && !X.ahead) { X.rings.push({ x: q.x, y: q.y * GAP, t: 0, c: '245,200,76', max: 40, w: 2 }); SND.pass(); }
+  if (ahead && !X.ahead) { X.rings.push({ x: q.x, y: q.y * GAP, t: 0, c: P.bot3, max: 40, w: 2 }); SND.pass(); }
   X.ahead = ahead;
 }
 function drawParts(X, sy) {
   for (const q of X.parts) {
     q.x += q.vx; q.y += q.vy; q.vy -= 0.18; q.life--;
     g.fillStyle = `rgba(${q.c},${Math.max(0, Math.min(1, q.life / 20))})`;
-    g.fillRect(q.x - q.s / 2, sy(q.y) - q.s / 2, q.s, q.s);
+    // 墨の粒は丸く
+    g.beginPath(); g.arc(q.x, sy(q.y), q.s / 2, 0, Math.PI * 2); g.fill();
   }
   X.parts = X.parts.filter((q) => q.life > 0);
   for (const q of X.rings) {
@@ -626,22 +633,22 @@ function drawParts(X, sy) {
   }
   X.rings = X.rings.filter((q) => q.t < 22);
 }
-// 右の端の細い目盛り: 下が地面、上がゴール。自分（白）、ボット（黄）、自分のベスト（白の枠）が今どの高さにいるか
+// 右の端の細い目盛り: 下が地面、上がゴール。自分（墨）、ボット（朱）、自分のベスト（墨の枠）が今どの高さにいるか
 function drawGauge(r, p, t) {
   const st = r.st, x = W - 8, top = 104, bot = H - 64;
   const yOf = (fl) => bot - (bot - top) * Math.max(0, Math.min(1, fl / st.floors));
-  g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x - 1, top, 2, bot - top);
-  g.fillStyle = 'rgba(245,200,76,.9)'; g.fillRect(x - 4, top - 1, 8, 2);
+  g.fillStyle = `rgba(${P.mine3},${NEW ? 0.18 : 0.12})`; g.fillRect(x - 1, top, 2, bot - top);
+  g.fillStyle = `rgba(${P.bot3},.9)`; g.fillRect(x - 4, top - 1, 8, 2);
   for (const gh of r.ghosts) {
     const q = tracePos(st, gh.segs, Math.max(0, t));
     if (!q) continue;
     const y = yOf(q.y);
-    if (gh.label === 'Bot') { g.fillStyle = 'rgba(245,200,76,.9)'; g.fillRect(x - 7, y - 1.5, 14, 3); }
-    else { g.strokeStyle = 'rgba(237,240,243,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, y - 1.5, 13, 3); }
+    if (gh.label === 'Bot') { g.fillStyle = `rgba(${P.bot3},.9)`; g.fillRect(x - 7, y - 1.5, 14, 3); }
+    else { g.strokeStyle = `rgba(${P.mine3},.7)`; g.lineWidth = 1; g.strokeRect(x - 6.5, y - 1.5, 13, 3); }
   }
   // ボットに離された瞬間の赤（光っている間に追いつき返したら、そこで消す）
-  if (t - r.fx.lateAt < 12 && r.fx.late) { g.fillStyle = '#f26a5f'; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
-  g.fillStyle = r.state === 'dead' ? '#f26a5f' : '#edf0f3'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
+  if (t - r.fx.lateAt < 12 && r.fx.late) { g.fillStyle = P.bad; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
+  g.fillStyle = r.state === 'dead' ? P.bad : P.fg; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
 }
 // クリアしたときの4つ（新しい見た目、docs/art.md）。③④の WIN! の場面の長さと、②④の数字が欄へ収まるまでの長さ（tick）
 // TR_LEN は④で WIN! の場面からベストの場面へ移るつなぎ（WIN! は上へ抜け、下のタイムがそのままベストの大きな数字になる）
@@ -651,52 +658,77 @@ function revealOn(r, t) { const R = NEW && r.state === 'won' && r.fx.reveal; ret
 function tight(sz) { if ('letterSpacing' in g) g.letterSpacing = `${-sz * 0.03}px`; }
 function loose() { if ('letterSpacing' in g) g.letterSpacing = '0px'; }
 // 大きさ sz のとき、文字が画面の幅の frac になる大きさ
-function fitSize(txt, frac, weight) { g.font = FONT(100, weight); tight(100); const w = g.measureText(txt).width; loose(); return 100 * W * frac / w; }
+function fitSize(txt, frac, weight, font = FONT) { g.font = font(100, weight); tight(100); const w = g.measureText(txt).width; loose(); return 100 * W * frac / w; }
 // 差（緑）と、比べた相手のタイム（相手の色の点と小さな灰の数字）を1行で。打ち消しの線は引かない
 function drawDiffLine(dTxt, dot3, oldTicks, y, sd) {
   const so = Math.max(18, 14 / scale), dot = so * 0.3, gap = so * 0.9, oldTxt = fmt(oldTicks);
   g.font = FONT(so, 500); const ow = g.measureText(oldTxt).width;
-  g.font = FONT(sd, 700); const dw = g.measureText(dTxt).width;
+  g.font = BIG(sd); const dw = g.measureText(dTxt).width;
   let x = W / 2 - (dw + gap + dot * 2 + 6 + ow) / 2;
   g.textAlign = 'left';
-  g.fillStyle = '#63d08f'; g.fillText(dTxt, x, y);
+  g.fillStyle = P.good; g.fillText(dTxt, x, y);
   x += dw + gap;
-  g.fillStyle = `rgba(${dot3},.75)`; g.beginPath(); g.arc(x + dot, y, dot, 0, Math.PI * 2); g.fill();
-  g.font = FONT(so, 500); g.fillStyle = '#a3adb8'; g.fillText(oldTxt, x + dot * 2 + 6, y);
+  // 比べた相手の印: ボットは朱の判子、自分のベストは墨の点
+  if (NEW && dot3 === C.shu3) seal(g, x + dot, y, dot * 2.6, 0.06);
+  else { g.fillStyle = `rgba(${dot3},.75)`; g.beginPath(); g.arc(x + dot, y, dot, 0, Math.PI * 2); g.fill(); }
+  g.font = FONT(so, 500); g.fillStyle = P.sub; g.fillText(oldTxt, x + dot * 2 + 6, y);
   g.textAlign = 'center';
 }
 const minus = (v) => diff(v).replace('-', '\u2212');
-// ③④ WIN!: 暗くした画面に、WIN! が 1.15 倍の大きさ（画面の幅にほぼ収まる）から 8 tick で打ち込まれる（始めが速く終わりが遅く、行きすぎない）。
-// 画面全体の色を一瞬だけ切り替えることはしない（チカチカする。docs/art.md）。WIN! が収まってから、自分のタイムとボットとの差
+// ③④ の場面の置き場所。新しい見た目は、大きな筆の「勝」と、その下に WIN!。前の見た目は WIN! だけ
+function winLayout() {
+  if (NEW) {
+    const S = W * 0.6, cy = H * 0.25, ws = Math.max(34, 14 / scale);
+    const wy = cy + S * 0.6, st = Math.max(40, 14 / scale);
+    return { S, cy, ws, wy, st, ty: wy + ws * 0.5 + st * 0.85 };
+  }
+  const S = fitSize('WIN!', 0.85, 800), cy = H * 0.26, st = Math.max(40, 14 / scale);
+  return { S, cy, st, ty: cy + S * 0.5 + st * 0.8 };
+}
+// ③④ 勝った瞬間: 紙に戻した画面に、勝の字が 1.15 倍の大きさから 8 tick で打ち込まれる（始めが速く終わりが遅く、行きすぎない）。
+// 同時に朱の一閃が画面を横切り（5 tick で引ききる）、打ち込んだ所から墨のしぶきが一度に飛ぶ。WIN! は勝の下に。
+// 画面全体の色を一瞬だけ切り替えることはしない（チカチカする。docs/art.md）。勝が収まってから、自分のタイムとボットとの差
 function drawWin(r, R, k) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.15 - 0.15 * e);
+  const L = winLayout(), e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = L.S * (1.15 - 0.15 * e);
   if (!R.sounded) { R.sounded = true; SND.pass(); }
-  g.fillStyle = '#edf0f3'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
+  if (NEW) {
+    slash(g, W, H, L.cy - L.S * 0.02, k);
+    g.fillStyle = C.ink; g.font = NUM(sz); g.fillText('勝', W / 2, L.cy);
+    // しぶきは字が収まりかけた所で一度に出て、動かない
+    if (k >= 3) { splat(g, W / 2 + L.S * 0.34, L.cy - L.S * 0.36, L.S * 0.12, 7, 16); splat(g, W / 2 - L.S * 0.4, L.cy + L.S * 0.3, L.S * 0.07, 19, 10); }
+    g.font = FONT(L.ws, 800); tight(L.ws); g.fillText('WIN!', W / 2, L.wy); loose();
+  } else { g.fillStyle = '#edf0f3'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, L.cy); loose(); }
   // タイムと差は、クラッカーの紙がいちばん高い所を過ぎてから出す（紙の固まりが差の行に重ならない）
   if (k < 22) return;
-  const st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8;
-  g.fillStyle = '#edf0f3'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
-  drawDiffLine(minus(r.endTick - R.botT), '245,200,76', R.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
+  g.fillStyle = P.fg; g.font = BIG(L.st); g.fillText(fmt(r.endTick), W / 2, L.ty);
+  drawDiffLine(minus(r.endTick - R.botT), P.bot3, R.botT, L.ty + L.st * 0.6 + 24, Math.max(28, 14 / scale));
 }
-// ④のつなぎ: WIN! は上へ抜け（始めが遅く、だんだん速く）、その下の自分のタイムが、②で出る大きな数字の場所と大きさへ動く
+// ④のつなぎ: 勝と WIN! は上へ抜け（始めが遅く、だんだん速く）、その下の自分のタイムが、②で出る大きな数字の場所と大きさへ動く
 // （始めが速く終わりが遅い）。ボットとの差の行は先に消す。つなぎが終わると世界が戻り、同じ数字のまま②に続く
 function drawWinToBest(r, R, tr) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  // WIN! は前半で抜けきり、数字は少し遅れて動き出す（2つが重ならない）
-  const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, a = Math.min(1, tr / 0.55), ein = a * a, u = Math.max(0, (tr - 0.2) / 0.8), eout = 1 - Math.pow(1 - u, 3);
-  g.fillStyle = '#edf0f3'; g.font = FONT(S, 800); tight(S); g.fillText('WIN!', W / 2, y - (y + S) * ein); loose();
-  const txt = fmt(r.endTick), st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8, S2 = fitSize(txt, 0.55, 700);
-  const sz = st + (S2 - st) * eout;
-  g.font = FONT(sz, 700); tight(sz * eout); g.fillText(txt, W / 2, ty + (H * 0.3 - ty) * eout); loose();
+  // 勝・WIN! は前半で抜けきり、数字は少し遅れて動き出す（2つが重ならない）
+  const L = winLayout(), a = Math.min(1, tr / 0.55), ein = a * a, u = Math.max(0, (tr - 0.2) / 0.8), eout = 1 - Math.pow(1 - u, 3);
+  g.fillStyle = P.fg;
+  if (NEW) {
+    const up = (L.wy + L.ws) * ein;
+    slash(g, W, H, L.cy - L.S * 0.02 - up, 99);
+    g.font = NUM(L.S); g.fillText('勝', W / 2, L.cy - up);
+    g.font = FONT(L.ws, 800); tight(L.ws); g.fillText('WIN!', W / 2, L.wy - up); loose();
+  } else { g.font = FONT(L.S, 800); tight(L.S); g.fillText('WIN!', W / 2, L.cy - (L.cy + L.S) * ein); loose(); }
+  const txt = fmt(r.endTick), S2 = fitSize(txt, 0.55, 700, BIG);
+  const sz = L.st + (S2 - L.st) * eout;
+  g.font = BIG(sz); tight(sz * eout); g.fillText(txt, W / 2, L.ty + (H * 0.3 - L.ty) * eout); loose();
 }
-// ③④ クラッカー（礼於さん 12-19 に選んだ）: WIN! が出た瞬間、下の左右の角から紙の切れが1回だけはじける。色は役目の色（黄・白・緑・薄い青）。重さと空気の抵抗で舞って落ちる
+// ③④ クラッカー（礼於さん 12-19 に選んだ）: 勝った瞬間、下の左右の角から紙の切れが1回だけはじける。色は役目の色。重さと空気の抵抗で舞って落ちる
+const PAPER_COLS = NEW ? [C.ink, C.shu, C.good] : ['#f5c84c', '#edf0f3', '#63d08f', '#9fd3f5'];
 function drawCracker(R, k) {
   if (!R.paper) {
     R.paper = []; SND.pop();
     for (const side of [-1, 1]) for (let i = 0; i < 26; i++) {
       const ang = (-Math.PI / 2) + side * (0.25 + Math.random() * 0.45), sp = 22 + Math.random() * 10;
-      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#f5c84c', '#edf0f3', '#63d08f', '#9fd3f5'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
+      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: PAPER_COLS[i % PAPER_COLS.length], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
     }
   }
   // 1回の描画で何 tick 進んでも、tick の数だけ動かす（画面の書き換えが遅い端末でも同じ重さと速さで落ちる）
@@ -710,11 +742,11 @@ function drawCracker(R, k) {
 // ②④ ベスト更新: 自分のタイムが真ん中に大きく出て、差を見せたあと、上の「Your best」の欄へ飛んで収まる。
 // j は場面の始めからの tick、slot は欄の数字の位置（左端と高さ）と大きさ
 function drawBestFly(r, R, j, slot) {
-  const txt = fmt(r.endTick), S = fitSize(txt, 0.55, 700), y0 = H * 0.3;
+  const txt = fmt(r.endTick), S = fitSize(txt, 0.55, 700, BIG), y0 = H * 0.3;
   g.textBaseline = 'middle';
   if (j < 30) {
-    g.textAlign = 'center'; g.fillStyle = '#edf0f3'; g.font = FONT(S, 700); tight(S); g.fillText(txt, W / 2, y0); loose();
-    drawDiffLine(minus(r.endTick - R.oldBest), '237,240,243', R.oldBest, y0 + S * 0.5 + 26, Math.max(28, 14 / scale));
+    g.textAlign = 'center'; g.fillStyle = P.fg; g.font = BIG(S); tight(S); g.fillText(txt, W / 2, y0); loose();
+    drawDiffLine(minus(r.endTick - R.oldBest), P.mine3, R.oldBest, y0 + S * 0.5 + 26, Math.max(28, 14 / scale));
     return;
   }
   if (!slot || j >= 44) return;
@@ -722,9 +754,9 @@ function drawBestFly(r, R, j, slot) {
   const x = Math.min(1, (j - 30) / 14), e = 1 - Math.pow(1 - x, 3);
   // 大きさは位置より先に縮める（欄に近づく頃には、ほぼ欄の大きさ）
   const sz = S + (slot.size - S) * (1 - Math.pow(1 - x, 6));
-  g.font = FONT(slot.size, 700); const cx1 = slot.x + g.measureText(txt).width / 2;
-  g.font = FONT(sz, 700); tight(sz * (1 - e));
-  g.textAlign = 'center'; g.fillStyle = '#edf0f3';
+  g.font = BIG(slot.size); const cx1 = slot.x + g.measureText(txt).width / 2;
+  g.font = BIG(sz); tight(sz * (1 - e));
+  g.textAlign = 'center'; g.fillStyle = P.fg;
   // 大きさが先に縮むので、欄に近づく頃には「Your best」の文字に重ならない。右の端は画面の中に収める
   const half = g.measureText(txt).width / 2;
   const cx = Math.min(W - 20 - half, W / 2 + (cx1 - W / 2) * (1 - Math.pow(1 - x, 5)));
@@ -751,22 +783,10 @@ function draw() {
   r.cam += (target - r.cam) * (r.air && r.air.a.vy < -0.06 ? 0.3 : 0.12);
   const sy = (wy) => H - 150 - (wy - r.cam);
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-  g.fillStyle = '#0e1216'; g.fillRect(0, 0, W, H);
   const t = r.tick;
   const X = r.fx;
-  if (NEW) {
-    // 奥の層: 塔の骨組み。カメラの 0.35 倍だけ動く（docs/art.md 1節の奥行き）
-    const pc = r.cam * 0.35, beam = GAP * 1.6, x0 = W * 0.12, x1 = W * 0.88;
-    g.strokeStyle = '#161c22'; g.lineWidth = 2; g.beginPath();
-    g.moveTo(x0, 0); g.lineTo(x0, H); g.moveTo(x1, 0); g.lineTo(x1, H);
-    for (let k = Math.floor((pc - 40) / beam); k * beam < pc + H + 40; k++) {
-      const yb = H - 150 - (k * beam - pc), yn = yb - beam;
-      g.moveTo(x0, yb); g.lineTo(x1, yb); g.moveTo(x0, yb); g.lineTo(x1, yn);
-    }
-    g.stroke();
-    // ざらつき（記録の演出に入ったら、数字の後ろにならないよう敷かない）
-    if (!X.reveal) grain(g, 0, 0, W, H);
-  }
+  // 地: 新しい見た目は紙（粒、繊維、遠くの薄墨。動かさない。docs/art.md 1節）
+  if (NEW) paper(g, W, H, scale * dpr); else { g.fillStyle = P.bg; g.fillRect(0, 0, W, H); }
   // 揺れ（地面や丸ノコで終わったとき）。上の数字の帯は揺らさない
   if (NEW) { const [ox, oy] = shakeOffset(X, t); g.translate(ox, oy); }
   const lo = Math.max(0, Math.floor((r.cam - 200) / GAP)), hi = Math.min(st.floors, Math.ceil((r.cam + H) / GAP));
@@ -776,7 +796,7 @@ function draw() {
     // 風（階 i-1 と i のあいだ）
     const wind = i > 0 ? windAt(st, i, t) : 0;
     if (wind) {
-      g.strokeStyle = 'rgba(159,211,245,.35)'; g.lineWidth = 2;
+      g.strokeStyle = NEW ? `rgba(${C.ink3},.22)` : 'rgba(159,211,245,.35)'; g.lineWidth = NEW ? 1.5 : 2;
       for (let k = 0; k < 5; k++) {
         const x = ((k * 83 + t * wind * 6) % W + W) % W, yy = y + 18 + k * 14;
         g.beginPath(); g.moveTo(x, yy); g.lineTo(x + Math.sign(wind) * 22, yy); g.stroke();
@@ -786,15 +806,16 @@ function draw() {
     if (i > 0 && f.saw) {
       const sx = sawX(st, i, t), sY = sy((i - 0.5) * GAP) - PR, rr = f.saw.r;
       g.save(); g.translate(sx, sY); g.rotate(t * 0.25);
-      g.fillStyle = '#f26a5f';
+      // 新しい見た目は墨のぎざぎざ（歯の長さを少しずつ変える）
+      g.fillStyle = NEW ? C.ink : '#f26a5f';
       g.beginPath();
-      for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, rad = k % 2 ? rr : rr * 0.72; g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad); }
+      for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, rad = k % 2 ? rr * (NEW ? 0.92 + (k % 3) * 0.06 : 1) : rr * 0.72; g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad); }
       g.closePath(); g.fill();
-      g.fillStyle = '#0e1216'; g.beginPath(); g.arc(0, 0, rr * 0.25, 0, Math.PI * 2); g.fill();
+      g.fillStyle = P.bg; g.beginPath(); g.arc(0, 0, rr * 0.25, 0, Math.PI * 2); g.fill();
       g.restore();
     }
     // 足場
-    if (i === 0) { g.fillStyle = '#39424c'; g.fillRect(0, y, W, 8); continue; }
+    if (i === 0) { if (NEW) brush(g, -12, y, W + 12, 14, C.ink3, 3); else { g.fillStyle = '#39424c'; g.fillRect(0, y, W, 8); } continue; }
     if (r.gone & (1 << i)) continue; // 崩れて落ちた足場
     let x = platX(st, i, t);
     const w = shownWidth(i), full = f.width;
@@ -802,8 +823,18 @@ function draw() {
     // 崩れる足場に立っているあいだは、落ちる前に揺れる
     if (i === r.f && f.crumble && r.state === 'stand') { const left = r.arrive + f.crumble - t; if (left < 45) x += Math.sin(t * 1.7) * 2; }
     // 広がりきった幅を薄い枠で（上の2つだけ）
-    if (i > r.f && i <= r.f + 2 && r.state !== 'dead') { g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1; g.strokeRect(x - full / 2 + 0.5, y + 0.5, full - 1, 7); }
-    if (solidAt(st, i, t)) { g.fillStyle = color; g.fillRect(x - w / 2, y, w, 8); }
+    // 新しい見た目は、広がりきった幅を足場の下の細い薄墨の線で（枠で囲まない）
+    if (i > r.f && i <= r.f + 2 && r.state !== 'dead') {
+      if (NEW) { g.fillStyle = `rgba(${C.ink3},.3)`; g.fillRect(x - full / 2, y + 12, full, 1); }
+      else { g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1; g.strokeRect(x - full / 2 + 0.5, y + 0.5, full - 1, 7); }
+    }
+    if (NEW) {
+      // 筆の線。ゴールは朱、崩れる足場は3つに切れた線、出たり消えたりする足場は消えている間だけ薄墨
+      const col = i === st.floors ? C.shu3 : C.ink3, x0 = x - w / 2;
+      if (!solidAt(st, i, t)) { g.globalAlpha = 0.22; brush(g, x0, y, x0 + w, 9, col, i); g.globalAlpha = 1; }
+      else if (f.crumble) for (let k = 0; k < 3; k++) brush(g, x0 + w * k / 3, y, x0 + w * (k + 0.78) / 3, 9, col, i, k / 3, (k + 0.78) / 3);
+      else brush(g, x0, y, x0 + w, 9, col, i);
+    } else if (solidAt(st, i, t)) { g.fillStyle = color; g.fillRect(x - w / 2, y, w, 8); }
     else { g.fillStyle = color; for (let k = x - w / 2; k < x + w / 2; k += 10) g.fillRect(k, y + 2, Math.min(5, x + w / 2 - k), 4); }
   }
   // ゴースト（AI と自分の最速）
@@ -816,21 +847,21 @@ function draw() {
   }
   // プレイヤー
   const py = sy(p.y * GAP) - PR + (NEW && r.state === 'stand' ? dipOf(X, r.f, t) : 0);
-  g.fillStyle = r.state === 'dead' ? '#f26a5f' : '#edf0f3';
+  g.fillStyle = NEW ? C.ink : r.state === 'dead' ? '#f26a5f' : '#edf0f3';
   if (NEW) drawBall(r, p, py, t);
   else { g.beginPath(); g.arc(p.x, py, PR, 0, Math.PI * 2); g.fill(); }
   // 上向きの力がかかっているあいだは輪を出す（押しきるほど長く出る）
-  if (r.air && !r.air.crumble && r.air.a.k < r.air.a.burn) { g.strokeStyle = '#edf0f3'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, py, PR + 4, 0, Math.PI * 2); g.stroke(); }
+  if (r.air && !r.air.crumble && r.air.a.k < r.air.a.burn) { g.strokeStyle = P.fg; g.lineWidth = 2; g.beginPath(); g.arc(p.x, py, PR + 4, 0, Math.PI * 2); g.stroke(); }
   if (!NEW) { g.fillStyle = '#0e1216'; g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4); }
   // カウントダウンが終わった瞬間: プレイヤーから輪が広がって消える（文字の代わりの合図）
   if (r.go && r.state !== 'dead' && t < 24) {
     const k = t / 24;
-    g.strokeStyle = `rgba(245,200,76,${(1 - k) * 0.9})`; g.lineWidth = 3;
+    g.strokeStyle = `rgba(${P.bot3},${(1 - k) * 0.9})`; g.lineWidth = 3;
     g.beginPath(); g.arc(p.x, py, PR + 4 + k * 46, 0, Math.PI * 2); g.stroke();
   }
 
-  // ボットを破ったあと: 世界は一度に消える。ボットの影はまだゴールへ登っているので、それと自分の玉だけは残す。
-  // 役目の色を薄めず（濁った色になる）、足場の場所だけを灰の細い線で描き直す。ベストだけ破ったときは世界はそのまま
+  // ボットを破ったあと: 世界は一度に消えて紙に戻る。ボットの判子はまだゴールへ登っているので、それと自分の玉だけは残す。
+  // 足場の場所だけを細い薄墨の線で描き直す。ベストだけ破ったときは世界はそのまま
   // ③④の WIN! の場面（take）と、②④のベストの場面（B、j はその始めからの tick）
   const R = revealOn(r, t), rk = R ? t - R.t0 - R.stop : -1;
   // ④のつなぎの間（tr、0〜1）は、WIN! の場面の暗い世界のまま
@@ -838,12 +869,12 @@ function draw() {
   const take = R && R.bot && (!R.best || rk < WIN_LEN + TR_LEN) ? R : null;
   const B = R && R.best && (!R.bot || rk >= WIN_LEN + TR_LEN) ? R : null, j = B ? rk - (R.bot ? WIN_LEN + TR_LEN : 0) : -1;
   if (take) {
-    g.fillStyle = '#0e1216'; g.fillRect(-20, -20, W + 40, H + 40);
-    g.fillStyle = '#252c34';
+    if (NEW) { g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); paper(g, W, H, scale * dpr); } else { g.fillStyle = '#0e1216'; g.fillRect(-20, -20, W + 40, H + 40); }
+    g.fillStyle = NEW ? `rgba(${C.ink3},.28)` : '#252c34';
     for (let i = Math.max(1, lo); i <= hi; i++) { if (r.gone & (1 << i)) continue; const w = shownWidth(i); g.fillRect(platX(st, i, t) - w / 2, sy(i * GAP), w, 1); }
     const gh = r.ghosts.find((q) => q.label === 'Bot'), q = gh && tracePos(st, gh.segs, t);
     if (q) drawGhost(gh, q, sy, t);
-    g.fillStyle = '#edf0f3'; drawBall(r, p, py, t);
+    g.fillStyle = P.fg; drawBall(r, p, py, t);
   }
   if (NEW) { overtake(r, p, sy, t); drawParts(X, sy); g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); if (!take) drawGauge(r, p, t); }
 
@@ -863,28 +894,28 @@ function draw() {
   };
   // 上の情報の行の高さも文字に合わせる（ふだんは 20 / 48 / 74、下端 86）
   const y1 = Math.max(20, 4 + small * 0.6), y2 = Math.max(48, y1 + small * 0.6 + big * 0.6), y3 = Math.max(74, y2 + big * 0.6 + small * 0.65);
-  // 新しい見た目では帯を地の色で埋めて、足場が数字の後ろに透けないようにする
+  // 新しい見た目では帯を紙で埋め直して、足場が数字の後ろに透けないようにする
   // ボットを破ったあとは、上の帯ごと消える（画面を明け渡す）
-  if (!take) { g.fillStyle = NEW ? '#0e1216' : 'rgba(14,18,22,.88)'; g.fillRect(0, 0, W, Math.max(86, y3 + small * 0.6 + 4)); }
+  if (!take) { const bh = Math.max(86, y3 + small * 0.6 + 4); if (NEW) paperPart(g, 0, 0, W, bh, W, H); else { g.fillStyle = 'rgba(14,18,22,.88)'; g.fillRect(0, 0, W, bh); } }
   const floorTxt = `Floor ${fl} / ${st.floors}`;
   const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
-  g.fillStyle = '#a3adb8';
+  g.fillStyle = P.sub;
   if (!take) g.fillText(line1, W / 2, y1);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
   let shown;
   if (mode === 'run') shown = r.state === 'dead' ? full.total - RESPAWN + Math.min(RESPAWN, t - r.endTick) : r.state === 'won' ? full.total : full.total + t;
   else shown = r.state === 'dead' || r.state === 'won' ? r.endTick : t;
-  g.fillStyle = '#edf0f3'; g.font = FONT(big);
-  // 新しい見た目のカウントは、足場に重ねず、時間の場所に白で大きく出す
-  if (NEW && r.state === 'ready') { g.font = FONT(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
+  g.fillStyle = P.fg; g.font = NEW ? NUM(big * 1.5) : FONT(big);
+  // 新しい見た目のカウントは、足場に重ねず、時間の場所に墨で大きく出す
+  if (NEW && r.state === 'ready') { g.font = BIG(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
   else if (!take) g.fillText(fmt(shown), W / 2, y2);
   // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
   const m = ghostMine.get(r.n);
   const legend = (mineLabel) => {
-    const ps = [{ c: '245,200,76', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` }];
+    const ps = [{ c: P.bot3, s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}`, bot: true }];
     // ベストを更新したあとは、送った結果が返る前でも後でも、前のベストから入れ替える
-    if (B) ps.push({ c: '237,240,243', s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
-    else if (m) ps.push({ c: '237,240,243', s: `${mineLabel} ${fmt(m.ticks)}` });
+    if (B) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
+    else if (m) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(m.ticks)}` });
     return ps;
   };
   const dot = small * 0.3, gap = small * 0.9;
@@ -895,7 +926,7 @@ function draw() {
   // 制限時間が近づいたら、ゴーストの見分けの代わりに残りの秒数を出す
   const left = st.limit - t;
   if ((r.state === 'stand' || r.state === 'air') && left < 600) {
-    g.fillStyle = '#f26a5f'; g.font = FONT(small, 600);
+    g.fillStyle = P.bad; g.font = FONT(small, 600);
     g.fillText(`${Math.ceil(left / TPS)} s left`, W / 2, y3);
     parts = [];
   }
@@ -903,16 +934,18 @@ function draw() {
   let x0 = W / 2 - widthOf(parts) / 2, slot = null;
   g.textAlign = 'left';
   for (const q of parts) {
-    g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + dot, y3, dot, 0, Math.PI * 2); g.fill();
+    // ボットの印は朱の判子、自分のベストは墨の点。ボットの字は朱
+    if (NEW && q.bot) seal(g, x0 + dot, y3, dot * 2.6, 0.06);
+    else { g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + dot, y3, dot, 0, Math.PI * 2); g.fill(); }
     const xx = x0 + dot * 2 + 6;
-    g.fillStyle = '#a3adb8';
+    g.fillStyle = NEW && q.bot ? C.shu : P.sub;
     if (B && q.mine) {
       // ベストを更新したとき: 「Your best」の欄は、飛んできた数字が収まるまで前のベスト、収まったら新しいベスト（緑）
       const lab = q.mine + ' ', lw = g.measureText(lab).width;
       g.fillText(lab, xx, y3);
       slot = { x: xx + lw, y: y3, size: parseFloat(g.font.match(/(\d+(?:\.\d+)?)px/)[1]) };
       // 数字が飛び始めたら前の数字は消す（2つの数字が重ならない）。収まったら、飛んできた数字と同じ太さで緑に
-      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = FONT(slot.size, 700); g.fillStyle = '#63d08f'; g.fillText(fmt(r.endTick), slot.x, y3); }
+      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = BIG(slot.size); g.fillStyle = P.good; g.fillText(fmt(r.endTick), slot.x, y3); }
       else if (j < 30) g.fillText(fmt(B.oldBest), slot.x, y3);
     } else g.fillText(q.s, xx, y3);
     x0 += g.measureText(q.s).width + dot * 2 + 6 + gap;
@@ -933,16 +966,16 @@ function draw() {
     const mm = full.msg;
     // 帯の大きさと行の間隔も文字に合わせる
     const head = Math.max(20, small * 1.2), lh = small * 1.75, bh = head * 1.4 + lh * 2 + small * 0.4;
-    g.fillStyle = 'rgba(14,18,22,.85)'; g.fillRect(12, H / 2 - bh / 2, W - 24, bh);
+    g.fillStyle = NEW ? `rgba(${C.paper3},.94)` : 'rgba(14,18,22,.85)'; g.fillRect(12, H / 2 - bh / 2, W - 24, bh);
     let y = H / 2 - bh / 2 + head * 0.9;
-    g.fillStyle = '#f5c84c'; g.font = FONT(head); g.fillText(`Level ${mm.n} done`, W / 2, y);
+    g.fillStyle = P.bot; g.font = FONT(head); g.fillText(`Level ${mm.n} done`, W / 2, y);
     y += head * 0.5 + lh * 0.75;
-    g.fillStyle = mm.vsAi <= 0 ? '#63d08f' : '#edf0f3';
+    g.fillStyle = mm.vsAi <= 0 ? P.good : P.fg;
     g.fillText(pick([`${diff(mm.vsAi)} vs bot`], small, 600, W - 36), W / 2, y);
-    if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#63d08f' : '#f26a5f'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
+    if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? P.good : P.bad; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
   }
-  // ④で WIN! の場面から戻るとき、暗い世界は 10 tick で戻す（一度に全部の色が戻ると唐突なので。docs/art.md 決まり4）
-  if (B && B.bot && j < 10) { g.fillStyle = `rgba(14,18,22,${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
+  // ④で勝った場面から戻るとき、消した世界は 10 tick で戻す（一度に全部の色が戻ると唐突なので。docs/art.md 決まり4）
+  if (B && B.bot && j < 10) { g.fillStyle = `rgba(${NEW ? C.paper3 : '14,18,22'},${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
   // クラッカーの紙は、WIN! の場面が終わっても落ちきるまで描く（数字はその上に描く）
   if (R && R.bot) drawCracker(R, rk);
   if (mode === 'run' && r.state === 'won' && full.msg) { /* 上で描いた */ }
@@ -950,7 +983,7 @@ function draw() {
   else if (take) drawWin(r, take, rk);
   else if (B) drawBestFly(r, B, j, slot);
   else if (r.state === 'won' && NEW && r.fx.reveal) { /* 絵を止めている間は、上の時間が止まって見える */ }
-  else if (r.state === 'won') { g.fillStyle = '#f5c84c'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
+  else if (r.state === 'won') { g.fillStyle = P.bot; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
 }
 const hintEl = $('hint');
 

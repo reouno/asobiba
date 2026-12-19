@@ -5,7 +5,7 @@ export const SITE = {
   description: 'Quick games you can play right in your browser. Free, no download, no sign-up.',
   lang: 'en',
   locale: 'en_US',
-  themeColor: '#ffffff',
+  themeColor: '#eee8da',
 } as const;
 
 /** ゲーム本体を配信するオリジン。本番はポータルと別オリジン（サブドメイン）にする */

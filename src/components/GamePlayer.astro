@@ -154,25 +154,25 @@ const sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
 </script>
 <style>
   .player { margin: 8px auto 0; }
-  .stage { position: relative; width: 100%; background: #111; border-radius: var(--radius); overflow: hidden; }
+  .stage { position: relative; width: 100%; background: var(--fg); border-radius: var(--radius); overflow: hidden; }
   .landscape .stage { aspect-ratio: 16 / 9; }
   .portrait .stage { aspect-ratio: 9 / 16; max-height: 86vh; max-width: calc(86vh * 9 / 16); margin: 0 auto; }
   .gate { position: absolute; inset: 0; background: var(--game); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; text-align: center; }
   .gate-title { margin: 0; color: #fff; font-weight: 800; font-size: clamp(2rem, 9vw, 3rem); line-height: 1.1; letter-spacing: -0.02em; }
-  .gate .btn { background: #fff; color: var(--fg); min-width: 160px; font-size: 1.25rem; }
+  .gate .btn { background: var(--bg); color: var(--fg); min-width: 160px; font-size: 1.25rem; }
   .stage :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   .stage:fullscreen { max-width: none; max-height: none; border-radius: 0; }
   .note { font-size: 0.95rem; background: var(--surface); border-radius: var(--radius); padding: 8px 12px; margin: 10px 0 0; }
   .tools { display: flex; gap: 16px; align-items: center; margin-top: 8px; font-size: 0.95rem; }
   .tools[hidden] { display: none; }
-  .fs { font: inherit; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; color: var(--fg); min-height: 44px; padding: 0 14px; cursor: pointer; }
+  .fs { font: inherit; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; color: var(--fg); min-height: 44px; padding: 0 14px; cursor: pointer; }
   .streak { font-weight: 700; }
 
-  /* 結果：ゲームの上に白いパネル。数字を大きく、ボタンは1つ */
+  /* 結果：ゲームの上に紙のパネル。数字を大きく、ボタンは1つ */
   .result {
     position: absolute; inset: 0; z-index: 5; overflow-y: auto; text-align: center;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 16px;
-    background: rgb(255 255 255 / 0.96); color: var(--fg);
+    background: rgb(238 232 218 / 0.97); color: var(--fg);
   }
   .result[hidden] { display: none; }
   .result p { margin: 0; }
