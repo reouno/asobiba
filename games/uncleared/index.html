@@ -48,7 +48,7 @@
   .acts { display: grid; gap: 8px; margin-top: 14px; }
   #hint { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); width: min(calc(100% - 32px), 340px); margin: 0; padding: 8px 12px; box-sizing: border-box;
     background: rgba(15,18,22,.85); border-radius: 8px; text-align: center; font-weight: 600; pointer-events: none; }
-  /* 新しい見た目（?look=new）: ボタンは塗りの箱なし、説明の後ろは地の色で埋めて透かさない */
+  /* 新しい見た目（標準）: ボタンは塗りの箱なし、説明の後ろは地の色で埋めて透かさない */
   body.look-new #back, body.look-new #mute { background: transparent; }
   body.look-new #mute svg { display: block; margin: auto; }
   body.look-new #hint { background: var(--bg); }
@@ -121,13 +121,14 @@ function source() {
 }
 const SRC = source();
 
-// ---- 見た目（試作の比べ用）。?look=new で新しい手応えと追う相手の見せ方、?look=old で今の見た目。端末に覚える。
+// ---- 見た目。標準は新しい見た目（手応えと追う相手の見せ方、docs/art.md）。?look=old で前の見た目、?look=new で新しい方へ戻す。端末に覚える。
 // 動きの決まり（sim.js）、入力、記録には触れない。描き方と音だけが変わる
+// 覚える場所は標準を切り替えたときに変えた（前の 'uncleared:look' に試しで残った old を持ち越さない）
 function lookOf() {
   let v = null;
   try { v = new URLSearchParams(location.search).get('look'); } catch (e) {}
-  try { if (v === 'new' || v === 'old') localStorage.setItem('uncleared:look', v); else v = localStorage.getItem('uncleared:look'); } catch (e) {}
-  return v === 'new';
+  try { if (v === 'new' || v === 'old') localStorage.setItem('uncleared:look2', v); else v = localStorage.getItem('uncleared:look2'); } catch (e) {}
+  return v !== 'old';
 }
 const NEW = lookOf();
 document.body.classList.toggle('look-new', NEW);
@@ -523,7 +524,7 @@ function frame(now) {
   if (!(NEW && r.tick < r.fx.holdTo)) { draw(); if (NEW && r.fx.freeze > 0) { r.fx.holdTo = r.tick + r.fx.freeze; r.fx.freeze = 0; } }
   raf = requestAnimationFrame(frame);
 }
-// ---- 新しい見た目（?look=new）。描き方と音だけ。動き・入力・記録は今と同じ ----
+// ---- 新しい見た目（標準。?look=old で前の見た目）。描き方と音だけ。動き・入力・記録は今と同じ ----
 // 音: 跳ぶ・着く・落ちるを、ゲームの「ピコ」ではなく、ものが動いた音に寄せる。高さは階が上がるほど少しだけ上がる
 const SND = {
   hop: (f) => { FX.noise(0.05, 0.16, 260 + f * 14, 0.8); FX.tone(200 + f * 6, 0.07, 'sine', 0.12, 130 + f * 4); },
@@ -683,7 +684,7 @@ function drawGauge(r, p, t) {
   if (t - r.fx.lateAt < 12 && r.fx.late) { g.fillStyle = '#f87171'; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
   g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
 }
-// クリアしたときの4つ（?look=new、docs/art.md）。③④の WIN! の場面の長さと、②④の数字が欄へ収まるまでの長さ（tick）
+// クリアしたときの4つ（新しい見た目、docs/art.md）。③④の WIN! の場面の長さと、②④の数字が欄へ収まるまでの長さ（tick）
 // TR_LEN は④で WIN! の場面からベストの場面へ移るつなぎ（WIN! は上へ抜け、下のタイムがそのままベストの大きな数字になる）
 const WIN_LEN = 60, BEST_LEN = 46, TR_LEN = 14;
 function revealOn(r, t) { const R = NEW && r.state === 'won' && r.fx.reveal; return R && t - R.t0 >= R.stop ? R : null; }
