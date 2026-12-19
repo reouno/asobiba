@@ -565,6 +565,8 @@ function crashed(r, reason, p) {
 function cleared(r) {
   const X = r.fx, p = where(), bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
   const beatBot = r.tick < bot, beatBest = !!m && r.tick < m.ticks;
+  // 破ったタイムを打ち消して、新しいタイムを出す（1レベルずつのときだけ。通しは区間の表示がある）
+  if (mode === 'level' && (beatBot || beatBest)) { X.reveal = { t0: r.tick, old: beatBot ? bot : m.ticks, bot: beatBot }; r.endWait = Math.max(r.endWait, 96); }
   for (let i = 0; i < 14; i++) X.parts.push({ x: p.x, y: p.y * GAP, vx: (Math.random() * 2 - 1) * 2, vy: Math.random() * 2.4 + 0.6, life: 30 + Math.random() * 16, c: '253,224,71', s: 3 });
   if (beatBot) {
     // 大きく見せる所（docs/art.md）: ボットを破った瞬間だけ、画面いっぱいに輪を広げる
@@ -670,6 +672,36 @@ function drawGauge(r, p, t) {
     else { g.strokeStyle = 'rgba(244,246,248,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, y - 1.5, 13, 3); }
   }
   g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
+}
+// 記録を書き換える見せ方（?look=new）: 前のタイム（ボットか自分のベスト）を線で打ち消し、新しいタイムを上から落とし、差を出す。
+// どちらを破ったかは、上の見分けと同じ色の点で示す（文字は足さない。CANON U9）
+function drawReveal(r, t) {
+  const R = r.fx.reveal, k = t - R.t0, cy = H / 2 - 10;
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const back = (s) => { const c = 1.9; return 1 + (c + 1) * Math.pow(s - 1, 3) + c * Math.pow(s - 1, 2); };
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  // 数字の後ろに足場や玉が透けないよう、地の色の帯を敷く（横いっぱい、枠なし）
+  g.globalAlpha = clamp(k / 4); g.fillStyle = '#0f1216'; g.fillRect(0, cy - 66, W, 156);
+  // 前のタイム
+  const a0 = clamp(k / 4), oldTxt = fmt(R.old);
+  g.globalAlpha = a0; g.font = FONT(Math.max(26, 14 / scale), 600); g.fillStyle = '#b6bec8';
+  const ow = g.measureText(oldTxt).width, oy = cy - 40;
+  g.fillText(oldTxt, W / 2 + 9, oy);
+  g.fillStyle = R.bot ? 'rgba(253,224,71,.75)' : 'rgba(244,246,248,.75)';
+  g.beginPath(); g.arc(W / 2 - ow / 2 - 6, oy, 5, 0, Math.PI * 2); g.fill();
+  // 打ち消しの線（左から右へ引く）
+  const sp = clamp((k - 6) / 9);
+  if (sp > 0) { g.globalAlpha = 1; g.fillStyle = R.bot ? '#fde047' : '#f4f6f8'; g.fillRect(W / 2 + 9 - ow / 2 - 4, oy - 1.5, (ow + 8) * sp, 3); }
+  // 新しいタイム（上から落ちて、少し行きすぎて止まる）
+  const ns = clamp((k - 12) / 14);
+  if (ns > 0) {
+    g.globalAlpha = clamp(ns * 3); g.fillStyle = '#f4f6f8'; g.font = FONT(56, 800);
+    g.fillText(fmt(r.endTick), W / 2, cy + 18 - (1 - back(ns)) * 34);
+  }
+  // 差
+  const ds = clamp((k - 24) / 6);
+  if (ds > 0) { g.globalAlpha = ds; g.fillStyle = '#4ade80'; g.font = FONT(Math.max(22, 14 / scale), 700); g.fillText(diff(r.endTick - R.old), W / 2, cy + 66); }
+  g.globalAlpha = 1;
 }
 function drawFlash(X) {
   if (!X.flash) return;
@@ -843,7 +875,8 @@ function draw() {
     g.fillStyle = mm.vsAi <= 0 ? '#4ade80' : '#f4f6f8';
     g.fillText(pick([`${diff(mm.vsAi)} vs bot`], small, 600, W - 36), W / 2, y);
     if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
-  } else if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
+  } else if (r.state === 'won' && NEW && r.fx.reveal) drawReveal(r, t);
+  else if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
 }
 const hintEl = $('hint');
 
