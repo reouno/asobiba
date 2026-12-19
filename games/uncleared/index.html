@@ -268,7 +268,7 @@ function begin(n, ready) {
   const st = stOf(n);
   run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
-    fx: { hold: 0, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, flash: null, trail: [], ahead: false, freeze: 0 } };
+    fx: { holdTo: 0, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, flash: null, trail: [], ahead: false, freeze: 0 } };
   pressing = false;
   run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
   if (ready) FX.count(false);
@@ -518,9 +518,9 @@ function frame(now) {
   const r = run;
   r.acc += Math.min(250, now - r.last); r.last = now;
   while (r.acc >= 1000 / TPS) { stepTick(); r.acc -= 1000 / TPS; if (!run) return; }
-  // 新しい見た目: ボットやベストを破ってクリアした瞬間だけ、絵を少し止める（時計と動きは止めない）
-  // クリアの瞬間の絵（光と輪）を1枚描いてから止める
-  if (NEW && r.fx.hold > 0) r.fx.hold--; else { draw(); if (NEW && r.fx.freeze > 0) { r.fx.hold = r.fx.freeze; r.fx.freeze = 0; } }
+  // 新しい見た目: ボットやベストを破ってクリアした瞬間だけ、絵を少し止める（tick は進む）。
+  // クリアの瞬間の絵（時間が止まった絵）を1枚描いてから、freeze tick のあいだ描き直さない（画面の書き換えの速さによらない）
+  if (!(NEW && r.tick < r.fx.holdTo)) { draw(); if (NEW && r.fx.freeze > 0) { r.fx.holdTo = r.tick + r.fx.freeze; r.fx.freeze = 0; } }
   raf = requestAnimationFrame(frame);
 }
 // ---- 新しい見た目（?look=new）。描き方と音だけ。動き・入力・記録は今と同じ ----
