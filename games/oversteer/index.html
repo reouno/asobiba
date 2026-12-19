@@ -143,6 +143,7 @@ async function load() {
 }
 $('retry').addEventListener('click', () => load());
 function renderList() {
+  renderOpts();
   $('lead').textContent = `A bot has driven all ${LEVELS} levels.`;
   const box = $('levels'); box.textContent = '';
   const open = unlocked();
@@ -307,14 +308,21 @@ function show() {
   try { Portal.started(); } catch (e) {}
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
+let asking = false;
 function startLevel(n) {
+  // 音はここ（押した操作の中）で使えるようにしておく（許可の答えを待ったあとでは、iPhone が音を止めたままにすることがある）
+  FX.unlock();
   if (OPT.steer === 'tilt') {
     tilt.zero = null; tilt.dir = 0;
     // iPhone / iPad は、開き直すたびに押した操作の中で頼み直す（一度許可していれば何も出ない）。
-    // 答えが出てから始める（確かめの画面が出ている間にカウントと走りが進まないように）。断られたらタッチに戻す
+    // 答えが出てから始める（確かめの画面が出ている間にカウントと走りが進まないように）。
+    // 断られたらタッチに戻し、走らせずに一覧でその1行を見せる（傾けても曲がらない理由が分かるように）
     if (NEEDS_OK) {
+      if (asking) return; // 答えを待っている間に、もう一度押されたとき
+      asking = true;
       askTilt().then((ok) => {
-        if (!ok) { OPT.steer = 'touch'; optMsg = "Motion access wasn't allowed, so steering stays on touch."; saveOpt(); renderOpts(); }
+        asking = false;
+        if (!ok) { OPT.steer = 'touch'; optMsg = "Motion access wasn't allowed, so steering stays on touch."; saveOpt(); toList(); return; }
         tilt.zero = null; tilt.dir = 0;
         begin(n);
       });
