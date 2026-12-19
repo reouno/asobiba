@@ -703,11 +703,11 @@ function drawDiffLine(dTxt, dot3, oldTicks, y, sd) {
   g.textAlign = 'center';
 }
 const minus = (v) => diff(v).replace('-', '\u2212');
-// ③④ WIN!: 暗くした画面に、WIN! が 1.4 倍の大きさから 8 tick で打ち込まれる（始めが速く終わりが遅く、行きすぎない）。
+// ③④ WIN!: 暗くした画面に、WIN! が 1.15 倍の大きさ（画面の幅にほぼ収まる）から 8 tick で打ち込まれる（始めが速く終わりが遅く、行きすぎない）。
 // 画面全体の色を一瞬だけ切り替えることはしない（チカチカする。docs/art.md）。WIN! が収まってから、自分のタイムとボットとの差
 function drawWin(r, R, k) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.4 - 0.4 * e);
+  const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.15 - 0.15 * e);
   if (!R.sounded) { R.sounded = true; SND.pass(); }
   g.fillStyle = '#f4f6f8'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
   if (k < 12) return;
