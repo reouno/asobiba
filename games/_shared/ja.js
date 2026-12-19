@@ -261,6 +261,7 @@ const DICT = {
   Levels: 'レベル',
   Bot: 'bot',
   CLEARED: 'クリア',
+  'WIN!': '勝ち！',
   Out: '失敗',
   Record: '最速',
   'None yet': 'まだない',
