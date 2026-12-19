@@ -1,4 +1,4 @@
-// レベルを作って自動チェックに通し、AI のいちばん速い手順と一緒に games/uncleared/levels.json に書き出す。
+// レベルを作って自動チェックに通し、AI の手順（決まりの中で探した速い道。いちばん速いとは限らない）と一緒に games/uncleared/levels.json に書き出す。
 // ゲーム画面とサーバーはこのファイルを読む（レベルは種から決まるので、保存するのは作り直しの番号 v と AI の手順だけ）。
 //   node scripts/uncleared/levels.mjs [レベル数=200]
 //   node scripts/uncleared/levels.mjs --ai-only   今のレベル（v）はそのままで、AI の手順だけ探し直す（遊び方の決まりを変えたとき）

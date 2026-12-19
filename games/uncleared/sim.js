@@ -365,7 +365,7 @@ export function windows(st, s, from, h, wait = MAX_WAIT, max = 99) {
 }
 
 /**
- * AI（いちばん速い道を探す）。各階で、押す長さ holds のそれぞれについて、乗る階ごとに幅 AI_MIN 以上の押しどころを
+ * AI（決まりの中で速い道を探す。いちばん速いとは限らない）。各階で、押す長さ holds のそれぞれについて、乗る階ごとに幅 AI_MIN 以上の押しどころを
  * 早い順に per 個試し、階ごとに着いた tick の早いものを beam 個残して進める。押すのは押しどころの左端から AI_MARGIN tick 内側。
  * 返り値: { cleared, taps, ticks }
  */
