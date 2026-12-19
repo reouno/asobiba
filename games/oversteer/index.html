@@ -30,7 +30,7 @@
   .note { color: var(--sub); font-size: 14px; }
   .err { color: var(--bad); }
   .opts { display: grid; gap: 10px; }
-  .opt { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 6px; align-items: center; }
+  .opt { display: grid; grid-template-columns: 72px 1fr 1fr; gap: 6px; align-items: center; }
   .opt > span { color: var(--sub); font-size: 15px; }
   .seg { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-size: 15px; }
   .seg[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
@@ -63,7 +63,7 @@
   <h2>Controls</h2>
   <div class="opts">
     <div class="opt" id="steerRow" hidden><span>Steer</span><button class="seg" data-steer="touch">Touch</button><button class="seg" data-steer="tilt">Tilt</button></div>
-    <div class="opt"><span>View</span><button class="seg" data-view="road">Follows road</button><button class="seg" data-view="fixed">Fixed</button></div>
+    <div class="opt"><span>View</span><button class="seg" data-view="road">Follow road</button><button class="seg" data-view="fixed">Fixed</button></div>
   </div>
   <p class="note" id="optNote"></p>
   <h2>Levels</h2>
@@ -310,9 +310,20 @@ function show() {
 function startLevel(n) {
   if (OPT.steer === 'tilt') {
     tilt.zero = null; tilt.dir = 0;
-    // iPhone / iPad は、開き直すたびに押した操作の中で頼み直す（一度許可していれば何も出ない）。断られたらタッチに戻す
-    if (NEEDS_OK) askTilt().then((ok) => { if (!ok) { OPT.steer = 'touch'; optMsg = "Motion access wasn't allowed, so steering stays on touch."; saveOpt(); renderOpts(); } });
+    // iPhone / iPad は、開き直すたびに押した操作の中で頼み直す（一度許可していれば何も出ない）。
+    // 答えが出てから始める（確かめの画面が出ている間にカウントと走りが進まないように）。断られたらタッチに戻す
+    if (NEEDS_OK) {
+      askTilt().then((ok) => {
+        if (!ok) { OPT.steer = 'touch'; optMsg = "Motion access wasn't allowed, so steering stays on touch."; saveOpt(); renderOpts(); }
+        tilt.zero = null; tilt.dir = 0;
+        begin(n);
+      });
+      return;
+    }
   }
+  begin(n);
+}
+function begin(n) {
   const st = stOf(n), l = LV.levels[n - 1], mine = bestOf(n);
   const car = startCar(st);
   run = { n, st, state: 'ready', wait: COUNT, tick: 0, car, inputs: [], steer: 0, acc: 0, last: performance.now(),
