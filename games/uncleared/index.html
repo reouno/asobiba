@@ -5,53 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="robots" content="noindex">
 <title>Uncleared</title>
+<link rel="preload" href="../_shared/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../_shared/bot-game.css">
 <style>
-  :root { --bg: #0f1216; --fg: #f4f6f8; --sub: #b6bec8; --line: #2a313a; --card: #181d24; --accent: #38bdf8; --bad: #f87171; --bot: #fde047; --good: #4ade80; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
-  [hidden] { display: none !important; }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  .screen { position: absolute; inset: 0; overflow: auto; }
-  #list { padding: 20px 16px 40px; max-width: 520px; margin: 0 auto; box-sizing: border-box; position: relative; }
-  h1 { font-size: 28px; margin: 0 0 6px; }
-  h2 { font-size: 18px; margin: 28px 0 8px; }
-  .lead { color: var(--fg); margin: 0 0 6px; }
-  .sub { color: var(--sub); margin: 0 0 6px; }
-  .me { color: var(--sub); font-size: 14px; margin: 0 0 8px; }
-  .rows { display: grid; gap: 8px; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; text-align: left;
-    background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-  .row:disabled { cursor: default; background: transparent; border-style: dashed; }
-  .row b { display: block; font-size: 17px; }
-  .row small { display: block; color: var(--sub); font-size: 14px; }
-  .chip { flex: none; font-size: 14px; color: var(--accent); }
-  .row:disabled .chip { color: var(--sub); }
-  .runbox { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
-  .runbox p { margin: 0 0 8px; }
-  .times { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 12px; font-size: 15px; }
-  .times dt { color: var(--sub); }
-  .times dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .note { color: var(--sub); font-size: 14px; }
-  .err { color: var(--bad); }
-  .btn { min-height: 48px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #062033; font-weight: 700; }
-  #play { display: grid; place-items: center; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
-  canvas { display: block; outline: none; touch-action: none; }
-  #back, #mute { position: absolute; top: 8px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: rgba(255,255,255,.12); font-size: 18px; }
-  #back { left: 8px; }
-  #mute { right: 8px; }
-  #result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8,10,13,.82); padding: 16px; }
-  .panel { width: min(100%, 420px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; box-sizing: border-box; }
-  .panel h2 { margin: 0 0 10px; font-size: 26px; font-variant-numeric: tabular-nums; }
-  .panel p { margin: 0 0 6px; }
-  .panel .times { margin-top: 6px; }
-  .good { color: var(--good); }
-  .acts { display: grid; gap: 8px; margin-top: 14px; }
-  #hint { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); width: min(calc(100% - 32px), 340px); margin: 0; padding: 8px 12px; box-sizing: border-box;
-    background: rgba(15,18,22,.85); border-radius: 8px; text-align: center; font-weight: 600; pointer-events: none; }
-  /* 新しい見た目（標準）: ボタンは塗りの箱なし、説明の後ろは地の色で埋めて透かさない */
-  body.look-new #back, body.look-new #mute { background: transparent; }
-  body.look-new #mute svg { display: block; margin: auto; }
-  body.look-new #hint { background: var(--bg); }
+  .runbox p { margin: 0 0 10px; }
 </style>
 </head>
 <body>
@@ -101,6 +58,7 @@
  * プレイ中は、AI と自分の最速の動きを半透明のゴーストで重ねる。
  * 単体で開く前提のページなので、結果はゲームの中で出す（ポータルには埋め込まない）。
  */
+import { FONT, grain, shakeStart, shakeOffset, jit } from '../_shared/look.js';
 import { W, GAP, PR, TPS, V0, TMIN, TMAX, RESPAWN, RUN_LEVELS, INTRO, level, platX, sawX, posOn, windAt, solidAt, landWidth,
   deadline, trace, tracePos, airStart, airTick, burnOf, widthsFrom } from './sim.js';
 
@@ -271,7 +229,7 @@ function begin(n, ready) {
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
     fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], shake: 0, trail: [], ahead: false, freeze: 0 } };
   pressing = false;
-  run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '253,224,71', label: 'Bot' });
+  run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: '245,200,76', label: 'Bot' });
   if (ready) FX.count(false);
   // 通しの途中（次のレベル、落ちたあと）は時計を止めないので、数えずに音と輪だけで始まりを知らせる
   else { run.go = true; FX.count(true); }
@@ -289,7 +247,7 @@ async function loadMine(n) {
 }
 async function addMine(r, n) {
   const m = await loadMine(n);
-  if (m && run === r) r.ghosts.unshift({ segs: trace(r.st, m.taps), color: '244,246,248', label: 'Best' });
+  if (m && run === r) r.ghosts.unshift({ segs: trace(r.st, m.taps), color: '237,240,243', label: 'Best' });
 }
 
 function toList() { cancelAnimationFrame(raf); run = null; full = null; hintEl.hidden = true; hintEl.dataset.s = ''; $('play').hidden = true; $('list').hidden = false; load(); }
@@ -527,9 +485,9 @@ function frame(now) {
 // ---- 新しい見た目（標準。?look=old で前の見た目）。描き方と音だけ。動き・入力・記録は今と同じ ----
 // 音: 跳ぶ・着く・落ちるを、ゲームの「ピコ」ではなく、ものが動いた音に寄せる。高さは階が上がるほど少しだけ上がる
 const SND = {
-  hop: (f) => { FX.noise(0.05, 0.16, 260 + f * 14, 0.8); FX.tone(200 + f * 6, 0.07, 'sine', 0.12, 130 + f * 4); },
+  hop: (f) => { const j = jit(); FX.noise(0.05, 0.16, (260 + f * 14) * j, 0.8); FX.tone((200 + f * 6) * j, 0.07, 'sine', 0.12, (130 + f * 4) * j); },
   full: () => FX.tone(1180, 0.03, 'sine', 0.05),
-  land: (v, up) => { const k = Math.min(1, v / 0.12); FX.noise(0.07 + k * 0.05, 0.12 + k * 0.22, 180 + k * 160, 0.7); FX.tone(110, 0.09, 'sine', 0.08 + k * 0.1, 60); if (up) FX.tone(660, 0.05, 'sine', 0.035); },
+  land: (v, up) => { const k = Math.min(1, v / 0.12), j = jit(); FX.noise(0.07 + k * 0.05, 0.12 + k * 0.22, (180 + k * 160) * j, 0.7); FX.tone(110 * j, 0.09, 'sine', 0.08 + k * 0.1, 60); if (up) FX.tone(660, 0.05, 'sine', 0.035); },
   whoosh: () => FX.noise(0.22, 0.1, 900, 0.5),
   crack: () => { FX.noise(0.1, 0.3, 2200, 1.5); FX.noise(0.18, 0.2, 500, 0.6); },
   ground: () => { FX.noise(0.32, 0.5, 120, 0.5); FX.tone(62, 0.45, 'sine', 0.3, 32); },
@@ -556,14 +514,15 @@ function landed(r, f, v, up) {
   if (f > 0) X.dips[f] = { t: r.tick, a: 1.5 + k * 3.5 };
   // 着いた所から小さな粒（足場の色をくすませた灰）
   const x = posOn(r.st, f, r.dx, r.tick);
-  for (let i = 0; i < 3 + Math.round(k * 5); i++) X.parts.push({ x, y: f * GAP, vx: (Math.random() * 2 - 1) * (0.6 + k * 1.4), vy: Math.random() * 1.2 + 0.3, life: 18 + Math.random() * 10, c: '139,149,161', s: 2 });
+  for (let i = 0; i < 3 + Math.round(k * 5); i++) X.parts.push({ x, y: f * GAP, vx: (Math.random() * 2 - 1) * (0.6 + k * 1.4), vy: Math.random() * 1.2 + 0.3, life: 18 + Math.random() * 10, c: '123,134,146', s: 2 });
   SND.land(v, up);
 }
 function crashed(r, reason, p) {
   const X = r.fx;
-  X.shake = reason === 'saw' ? 9 : reason === 'ground' ? 7 : 3;
+  // 大の段: 地面は下向き、丸ノコは横向きに、なめらかに減る揺れ（docs/art.md 1節）
+  if (reason === 'saw') shakeStart(X, r.tick, 8, 0, 18); else if (reason === 'ground') shakeStart(X, r.tick, 7, Math.PI / 2, 16); else shakeStart(X, r.tick, 3, Math.PI / 2, 6);
   const n = reason === 'saw' ? 16 : 10;
-  for (let i = 0; i < n; i++) X.parts.push({ x: p.x, y: p.y * GAP + PR, vx: (Math.random() * 2 - 1) * 2.6, vy: Math.random() * 3 + 0.5, life: 24 + Math.random() * 14, c: reason === 'saw' ? '248,113,113' : '139,149,161', s: 3 });
+  for (let i = 0; i < n; i++) X.parts.push({ x: p.x, y: p.y * GAP + PR, vx: (Math.random() * 2 - 1) * 2.6, vy: Math.random() * 3 + 0.5, life: 24 + Math.random() * 14, c: reason === 'saw' ? '242,106,95' : '123,134,146', s: 3 });
   if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
 }
 function cleared(r) {
@@ -602,9 +561,9 @@ function drawBall(r, p, py, t) {
 }
 // 目（docs/art.md）: 上向きの力がかかっている間は上、落ちている間は下を見る。丸ノコが近いと細くなる。終わったら ×
 function drawEyes(r, p, t) {
-  g.fillStyle = '#0f1216';
+  g.fillStyle = '#0e1216';
   if (r.state === 'dead') {
-    g.strokeStyle = '#0f1216'; g.lineWidth = 1.4;
+    g.strokeStyle = '#0e1216'; g.lineWidth = 1.4;
     for (const ex of [-3, 3]) { g.beginPath(); g.moveTo(ex - 1.6, -PR - 2.6); g.lineTo(ex + 1.6, -PR + 0.6); g.moveTo(ex + 1.6, -PR - 2.6); g.lineTo(ex - 1.6, -PR + 0.6); g.stroke(); }
     return;
   }
@@ -627,11 +586,11 @@ function drawGhost(gh, q, sy, t) {
   const tr = run.fx.trail;
   if (!tr.length || t - tr[tr.length - 1].t >= 4) { tr.push({ t, x, wy: q.y }); if (tr.length > 7) tr.shift(); }
   // 跡は、計器に打った点のように同じ濃さ・同じ大きさで並べる（薄れていくグラデーションにしない）
-  g.fillStyle = 'rgba(253,224,71,.4)';
+  g.fillStyle = 'rgba(245,200,76,.4)';
   for (let i = 0; i < tr.length - 1; i++) { g.beginPath(); g.arc(tr[i].x, sy(tr[i].wy * GAP) - PR, 1.6, 0, Math.PI * 2); g.fill(); }
-  g.strokeStyle = 'rgba(253,224,71,.85)'; g.lineWidth = 2;
+  g.strokeStyle = 'rgba(245,200,76,.85)'; g.lineWidth = 2;
   g.beginPath(); g.arc(x, y, PR - 1, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = 'rgba(253,224,71,.85)'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(245,200,76,.85)'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
 }
 // ボットより上の階に着いた瞬間（同じ時刻で）、ボットの影から輪を出して小さく鳴らす
 function overtake(r, p, sy, t) {
@@ -648,7 +607,7 @@ function overtake(r, p, sy, t) {
   // 空中は数えない（跳んだだけで外すこともある）。足場に着いて、ボットより上の階にいるときだけ「抜いた」
   if (r.state !== 'stand') return;
   const ahead = r.f > q.y + 0.05;
-  if (ahead && !X.ahead) { X.rings.push({ x: q.x, y: q.y * GAP, t: 0, c: '253,224,71', max: 40, w: 2 }); SND.pass(); }
+  if (ahead && !X.ahead) { X.rings.push({ x: q.x, y: q.y * GAP, t: 0, c: '245,200,76', max: 40, w: 2 }); SND.pass(); }
   X.ahead = ahead;
 }
 function drawParts(X, sy) {
@@ -672,24 +631,24 @@ function drawGauge(r, p, t) {
   const st = r.st, x = W - 8, top = 104, bot = H - 64;
   const yOf = (fl) => bot - (bot - top) * Math.max(0, Math.min(1, fl / st.floors));
   g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x - 1, top, 2, bot - top);
-  g.fillStyle = 'rgba(253,224,71,.9)'; g.fillRect(x - 4, top - 1, 8, 2);
+  g.fillStyle = 'rgba(245,200,76,.9)'; g.fillRect(x - 4, top - 1, 8, 2);
   for (const gh of r.ghosts) {
     const q = tracePos(st, gh.segs, Math.max(0, t));
     if (!q) continue;
     const y = yOf(q.y);
-    if (gh.label === 'Bot') { g.fillStyle = 'rgba(253,224,71,.9)'; g.fillRect(x - 7, y - 1.5, 14, 3); }
-    else { g.strokeStyle = 'rgba(244,246,248,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, y - 1.5, 13, 3); }
+    if (gh.label === 'Bot') { g.fillStyle = 'rgba(245,200,76,.9)'; g.fillRect(x - 7, y - 1.5, 14, 3); }
+    else { g.strokeStyle = 'rgba(237,240,243,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, y - 1.5, 13, 3); }
   }
   // ボットに離された瞬間の赤（光っている間に追いつき返したら、そこで消す）
-  if (t - r.fx.lateAt < 12 && r.fx.late) { g.fillStyle = '#f87171'; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
-  g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
+  if (t - r.fx.lateAt < 12 && r.fx.late) { g.fillStyle = '#f26a5f'; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
+  g.fillStyle = r.state === 'dead' ? '#f26a5f' : '#edf0f3'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
 }
 // クリアしたときの4つ（新しい見た目、docs/art.md）。③④の WIN! の場面の長さと、②④の数字が欄へ収まるまでの長さ（tick）
 // TR_LEN は④で WIN! の場面からベストの場面へ移るつなぎ（WIN! は上へ抜け、下のタイムがそのままベストの大きな数字になる）
 const WIN_LEN = 60, BEST_LEN = 46, TR_LEN = 14;
 function revealOn(r, t) { const R = NEW && r.state === 'won' && r.fx.reveal; return R && t - R.t0 >= R.stop ? R : null; }
 // 大きな文字は字の間を少し詰める（初期設定の字の間は、大きくすると空きすぎる）
-function tight(sz) { if ('letterSpacing' in g) g.letterSpacing = `${-sz * 0.04}px`; }
+function tight(sz) { if ('letterSpacing' in g) g.letterSpacing = `${-sz * 0.03}px`; }
 function loose() { if ('letterSpacing' in g) g.letterSpacing = '0px'; }
 // 大きさ sz のとき、文字が画面の幅の frac になる大きさ
 function fitSize(txt, frac, weight) { g.font = FONT(100, weight); tight(100); const w = g.measureText(txt).width; loose(); return 100 * W * frac / w; }
@@ -700,10 +659,10 @@ function drawDiffLine(dTxt, dot3, oldTicks, y, sd) {
   g.font = FONT(sd, 700); const dw = g.measureText(dTxt).width;
   let x = W / 2 - (dw + gap + dot * 2 + 6 + ow) / 2;
   g.textAlign = 'left';
-  g.fillStyle = '#4ade80'; g.fillText(dTxt, x, y);
+  g.fillStyle = '#63d08f'; g.fillText(dTxt, x, y);
   x += dw + gap;
   g.fillStyle = `rgba(${dot3},.75)`; g.beginPath(); g.arc(x + dot, y, dot, 0, Math.PI * 2); g.fill();
-  g.font = FONT(so, 500); g.fillStyle = '#b6bec8'; g.fillText(oldTxt, x + dot * 2 + 6, y);
+  g.font = FONT(so, 500); g.fillStyle = '#a3adb8'; g.fillText(oldTxt, x + dot * 2 + 6, y);
   g.textAlign = 'center';
 }
 const minus = (v) => diff(v).replace('-', '\u2212');
@@ -713,12 +672,12 @@ function drawWin(r, R, k) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.15 - 0.15 * e);
   if (!R.sounded) { R.sounded = true; SND.pass(); }
-  g.fillStyle = '#f4f6f8'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
+  g.fillStyle = '#edf0f3'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
   // タイムと差は、クラッカーの紙がいちばん高い所を過ぎてから出す（紙の固まりが差の行に重ならない）
   if (k < 22) return;
   const st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8;
-  g.fillStyle = '#f4f6f8'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
-  drawDiffLine(minus(r.endTick - R.botT), '253,224,71', R.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
+  g.fillStyle = '#edf0f3'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
+  drawDiffLine(minus(r.endTick - R.botT), '245,200,76', R.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
 }
 // ④のつなぎ: WIN! は上へ抜け（始めが遅く、だんだん速く）、その下の自分のタイムが、②で出る大きな数字の場所と大きさへ動く
 // （始めが速く終わりが遅い）。ボットとの差の行は先に消す。つなぎが終わると世界が戻り、同じ数字のまま②に続く
@@ -726,7 +685,7 @@ function drawWinToBest(r, R, tr) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   // WIN! は前半で抜けきり、数字は少し遅れて動き出す（2つが重ならない）
   const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, a = Math.min(1, tr / 0.55), ein = a * a, u = Math.max(0, (tr - 0.2) / 0.8), eout = 1 - Math.pow(1 - u, 3);
-  g.fillStyle = '#f4f6f8'; g.font = FONT(S, 800); tight(S); g.fillText('WIN!', W / 2, y - (y + S) * ein); loose();
+  g.fillStyle = '#edf0f3'; g.font = FONT(S, 800); tight(S); g.fillText('WIN!', W / 2, y - (y + S) * ein); loose();
   const txt = fmt(r.endTick), st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8, S2 = fitSize(txt, 0.55, 700);
   const sz = st + (S2 - st) * eout;
   g.font = FONT(sz, 700); tight(sz * eout); g.fillText(txt, W / 2, ty + (H * 0.3 - ty) * eout); loose();
@@ -737,7 +696,7 @@ function drawCracker(R, k) {
     R.paper = []; SND.pop();
     for (const side of [-1, 1]) for (let i = 0; i < 26; i++) {
       const ang = (-Math.PI / 2) + side * (0.25 + Math.random() * 0.45), sp = 22 + Math.random() * 10;
-      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#fde047', '#f4f6f8', '#4ade80', '#7dd3fc'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
+      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#f5c84c', '#edf0f3', '#63d08f', '#9fd3f5'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
     }
   }
   // 1回の描画で何 tick 進んでも、tick の数だけ動かす（画面の書き換えが遅い端末でも同じ重さと速さで落ちる）
@@ -754,8 +713,8 @@ function drawBestFly(r, R, j, slot) {
   const txt = fmt(r.endTick), S = fitSize(txt, 0.55, 700), y0 = H * 0.3;
   g.textBaseline = 'middle';
   if (j < 30) {
-    g.textAlign = 'center'; g.fillStyle = '#f4f6f8'; g.font = FONT(S, 700); tight(S); g.fillText(txt, W / 2, y0); loose();
-    drawDiffLine(minus(r.endTick - R.oldBest), '244,246,248', R.oldBest, y0 + S * 0.5 + 26, Math.max(28, 14 / scale));
+    g.textAlign = 'center'; g.fillStyle = '#edf0f3'; g.font = FONT(S, 700); tight(S); g.fillText(txt, W / 2, y0); loose();
+    drawDiffLine(minus(r.endTick - R.oldBest), '237,240,243', R.oldBest, y0 + S * 0.5 + 26, Math.max(28, 14 / scale));
     return;
   }
   if (!slot || j >= 44) return;
@@ -765,14 +724,13 @@ function drawBestFly(r, R, j, slot) {
   const sz = S + (slot.size - S) * (1 - Math.pow(1 - x, 6));
   g.font = FONT(slot.size, 700); const cx1 = slot.x + g.measureText(txt).width / 2;
   g.font = FONT(sz, 700); tight(sz * (1 - e));
-  g.textAlign = 'center'; g.fillStyle = '#f4f6f8';
+  g.textAlign = 'center'; g.fillStyle = '#edf0f3';
   // 大きさが先に縮むので、欄に近づく頃には「Your best」の文字に重ならない。右の端は画面の中に収める
   const half = g.measureText(txt).width / 2;
   const cx = Math.min(W - 20 - half, W / 2 + (cx1 - W / 2) * (1 - Math.pow(1 - x, 5)));
   g.fillText(txt, cx, y0 + (slot.y - y0) * e);
   loose();
 }
-const FONT = (s, w = 700) => `${w} ${s}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
 
 /** 階 i の足場の幅（見た目）。立っている階は着いたときの幅、上の2つは待つほど広がり、その先は狭いまま */
 function shownWidth(i) {
@@ -793,11 +751,24 @@ function draw() {
   r.cam += (target - r.cam) * (r.air && r.air.a.vy < -0.06 ? 0.3 : 0.12);
   const sy = (wy) => H - 150 - (wy - r.cam);
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-  g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0e1216'; g.fillRect(0, 0, W, H);
   const t = r.tick;
   const X = r.fx;
+  if (NEW) {
+    // 奥の層: 塔の骨組み。カメラの 0.35 倍だけ動く（docs/art.md 1節の奥行き）
+    const pc = r.cam * 0.35, beam = GAP * 1.6, x0 = W * 0.12, x1 = W * 0.88;
+    g.strokeStyle = '#161c22'; g.lineWidth = 2; g.beginPath();
+    g.moveTo(x0, 0); g.lineTo(x0, H); g.moveTo(x1, 0); g.lineTo(x1, H);
+    for (let k = Math.floor((pc - 40) / beam); k * beam < pc + H + 40; k++) {
+      const yb = H - 150 - (k * beam - pc), yn = yb - beam;
+      g.moveTo(x0, yb); g.lineTo(x1, yb); g.moveTo(x0, yb); g.lineTo(x1, yn);
+    }
+    g.stroke();
+    // ざらつき（記録の演出に入ったら、数字の後ろにならないよう 12 tick で消す）
+    grain(g, 0, 0, W, H, 0.03 * (X.reveal ? Math.max(0, 1 - (t - X.reveal.t0) / 12) : 1));
+  }
   // 揺れ（地面や丸ノコで終わったとき）。上の数字の帯は揺らさない
-  if (NEW && X.shake > 0.2) { g.translate((Math.random() * 2 - 1) * X.shake, (Math.random() * 2 - 1) * X.shake); X.shake *= 0.86; }
+  if (NEW) { const [ox, oy] = shakeOffset(X, t); g.translate(ox, oy); }
   const lo = Math.max(0, Math.floor((r.cam - 200) / GAP)), hi = Math.min(st.floors, Math.ceil((r.cam + H) / GAP));
   for (let i = lo; i <= hi; i++) {
     const y = sy(i * GAP) + (NEW ? dipOf(X, i, t) : 0);
@@ -805,7 +776,7 @@ function draw() {
     // 風（階 i-1 と i のあいだ）
     const wind = i > 0 ? windAt(st, i, t) : 0;
     if (wind) {
-      g.strokeStyle = 'rgba(125,211,252,.35)'; g.lineWidth = 2;
+      g.strokeStyle = 'rgba(159,211,245,.35)'; g.lineWidth = 2;
       for (let k = 0; k < 5; k++) {
         const x = ((k * 83 + t * wind * 6) % W + W) % W, yy = y + 18 + k * 14;
         g.beginPath(); g.moveTo(x, yy); g.lineTo(x + Math.sign(wind) * 22, yy); g.stroke();
@@ -815,19 +786,19 @@ function draw() {
     if (i > 0 && f.saw) {
       const sx = sawX(st, i, t), sY = sy((i - 0.5) * GAP) - PR, rr = f.saw.r;
       g.save(); g.translate(sx, sY); g.rotate(t * 0.25);
-      g.fillStyle = '#f87171';
+      g.fillStyle = '#f26a5f';
       g.beginPath();
       for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, rad = k % 2 ? rr : rr * 0.72; g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad); }
       g.closePath(); g.fill();
-      g.fillStyle = '#0f1216'; g.beginPath(); g.arc(0, 0, rr * 0.25, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#0e1216'; g.beginPath(); g.arc(0, 0, rr * 0.25, 0, Math.PI * 2); g.fill();
       g.restore();
     }
     // 足場
-    if (i === 0) { g.fillStyle = '#3a434e'; g.fillRect(0, y, W, 8); continue; }
+    if (i === 0) { g.fillStyle = '#39424c'; g.fillRect(0, y, W, 8); continue; }
     if (r.gone & (1 << i)) continue; // 崩れて落ちた足場
     let x = platX(st, i, t);
     const w = shownWidth(i), full = f.width;
-    const color = i === st.floors ? '#fde047' : f.crumble ? '#fb923c' : '#38bdf8';
+    const color = i === st.floors ? '#f5c84c' : f.crumble ? '#f0964f' : '#5cb6ef';
     // 崩れる足場に立っているあいだは、落ちる前に揺れる
     if (i === r.f && f.crumble && r.state === 'stand') { const left = r.arrive + f.crumble - t; if (left < 45) x += Math.sin(t * 1.7) * 2; }
     // 広がりきった幅を薄い枠で（上の2つだけ）
@@ -845,16 +816,16 @@ function draw() {
   }
   // プレイヤー
   const py = sy(p.y * GAP) - PR + (NEW && r.state === 'stand' ? dipOf(X, r.f, t) : 0);
-  g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8';
+  g.fillStyle = r.state === 'dead' ? '#f26a5f' : '#edf0f3';
   if (NEW) drawBall(r, p, py, t);
   else { g.beginPath(); g.arc(p.x, py, PR, 0, Math.PI * 2); g.fill(); }
   // 上向きの力がかかっているあいだは輪を出す（押しきるほど長く出る）
-  if (r.air && !r.air.crumble && r.air.a.k < r.air.a.burn) { g.strokeStyle = '#f4f6f8'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, py, PR + 4, 0, Math.PI * 2); g.stroke(); }
-  if (!NEW) { g.fillStyle = '#0f1216'; g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4); }
+  if (r.air && !r.air.crumble && r.air.a.k < r.air.a.burn) { g.strokeStyle = '#edf0f3'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, py, PR + 4, 0, Math.PI * 2); g.stroke(); }
+  if (!NEW) { g.fillStyle = '#0e1216'; g.fillRect(p.x - 4, py - 3, 2, 4); g.fillRect(p.x + 2, py - 3, 2, 4); }
   // カウントダウンが終わった瞬間: プレイヤーから輪が広がって消える（文字の代わりの合図）
   if (r.go && r.state !== 'dead' && t < 24) {
     const k = t / 24;
-    g.strokeStyle = `rgba(253,224,71,${(1 - k) * 0.9})`; g.lineWidth = 3;
+    g.strokeStyle = `rgba(245,200,76,${(1 - k) * 0.9})`; g.lineWidth = 3;
     g.beginPath(); g.arc(p.x, py, PR + 4 + k * 46, 0, Math.PI * 2); g.stroke();
   }
 
@@ -867,12 +838,12 @@ function draw() {
   const take = R && R.bot && (!R.best || rk < WIN_LEN + TR_LEN) ? R : null;
   const B = R && R.best && (!R.bot || rk >= WIN_LEN + TR_LEN) ? R : null, j = B ? rk - (R.bot ? WIN_LEN + TR_LEN : 0) : -1;
   if (take) {
-    g.fillStyle = '#0f1216'; g.fillRect(-20, -20, W + 40, H + 40);
-    g.fillStyle = '#2b323b';
+    g.fillStyle = '#0e1216'; g.fillRect(-20, -20, W + 40, H + 40);
+    g.fillStyle = '#252c34';
     for (let i = Math.max(1, lo); i <= hi; i++) { if (r.gone & (1 << i)) continue; const w = shownWidth(i); g.fillRect(platX(st, i, t) - w / 2, sy(i * GAP), w, 1); }
     const gh = r.ghosts.find((q) => q.label === 'Bot'), q = gh && tracePos(st, gh.segs, t);
     if (q) drawGhost(gh, q, sy, t);
-    g.fillStyle = '#f4f6f8'; drawBall(r, p, py, t);
+    g.fillStyle = '#edf0f3'; drawBall(r, p, py, t);
   }
   if (NEW) { overtake(r, p, sy, t); drawParts(X, sy); g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); if (!take) drawGauge(r, p, t); }
 
@@ -894,26 +865,26 @@ function draw() {
   const y1 = Math.max(20, 4 + small * 0.6), y2 = Math.max(48, y1 + small * 0.6 + big * 0.6), y3 = Math.max(74, y2 + big * 0.6 + small * 0.65);
   // 新しい見た目では帯を地の色で埋めて、足場が数字の後ろに透けないようにする
   // ボットを破ったあとは、上の帯ごと消える（画面を明け渡す）
-  if (!take) { g.fillStyle = NEW ? '#0f1216' : 'rgba(15,18,22,.88)'; g.fillRect(0, 0, W, Math.max(86, y3 + small * 0.6 + 4)); }
+  if (!take) { g.fillStyle = NEW ? '#0e1216' : 'rgba(14,18,22,.88)'; g.fillRect(0, 0, W, Math.max(86, y3 + small * 0.6 + 4)); }
   const floorTxt = `Floor ${fl} / ${st.floors}`;
   const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
-  g.fillStyle = '#b6bec8';
+  g.fillStyle = '#a3adb8';
   if (!take) g.fillText(line1, W / 2, y1);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
   let shown;
   if (mode === 'run') shown = r.state === 'dead' ? full.total - RESPAWN + Math.min(RESPAWN, t - r.endTick) : r.state === 'won' ? full.total : full.total + t;
   else shown = r.state === 'dead' || r.state === 'won' ? r.endTick : t;
-  g.fillStyle = '#f4f6f8'; g.font = FONT(big);
+  g.fillStyle = '#edf0f3'; g.font = FONT(big);
   // 新しい見た目のカウントは、足場に重ねず、時間の場所に白で大きく出す
   if (NEW && r.state === 'ready') { g.font = FONT(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
   else if (!take) g.fillText(fmt(shown), W / 2, y2);
   // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
   const m = ghostMine.get(r.n);
   const legend = (mineLabel) => {
-    const ps = [{ c: '253,224,71', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` }];
+    const ps = [{ c: '245,200,76', s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}` }];
     // ベストを更新したあとは、送った結果が返る前でも後でも、前のベストから入れ替える
-    if (B) ps.push({ c: '244,246,248', s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
-    else if (m) ps.push({ c: '244,246,248', s: `${mineLabel} ${fmt(m.ticks)}` });
+    if (B) ps.push({ c: '237,240,243', s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
+    else if (m) ps.push({ c: '237,240,243', s: `${mineLabel} ${fmt(m.ticks)}` });
     return ps;
   };
   const dot = small * 0.3, gap = small * 0.9;
@@ -924,7 +895,7 @@ function draw() {
   // 制限時間が近づいたら、ゴーストの見分けの代わりに残りの秒数を出す
   const left = st.limit - t;
   if ((r.state === 'stand' || r.state === 'air') && left < 600) {
-    g.fillStyle = '#f87171'; g.font = FONT(small, 600);
+    g.fillStyle = '#f26a5f'; g.font = FONT(small, 600);
     g.fillText(`${Math.ceil(left / TPS)} s left`, W / 2, y3);
     parts = [];
   }
@@ -934,14 +905,14 @@ function draw() {
   for (const q of parts) {
     g.fillStyle = `rgba(${q.c},.75)`; g.beginPath(); g.arc(x0 + dot, y3, dot, 0, Math.PI * 2); g.fill();
     const xx = x0 + dot * 2 + 6;
-    g.fillStyle = '#b6bec8';
+    g.fillStyle = '#a3adb8';
     if (B && q.mine) {
       // ベストを更新したとき: 「Your best」の欄は、飛んできた数字が収まるまで前のベスト、収まったら新しいベスト（緑）
       const lab = q.mine + ' ', lw = g.measureText(lab).width;
       g.fillText(lab, xx, y3);
       slot = { x: xx + lw, y: y3, size: parseFloat(g.font.match(/(\d+(?:\.\d+)?)px/)[1]) };
       // 数字が飛び始めたら前の数字は消す（2つの数字が重ならない）。収まったら、飛んできた数字と同じ太さで緑に
-      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = FONT(slot.size, 700); g.fillStyle = '#4ade80'; g.fillText(fmt(r.endTick), slot.x, y3); }
+      if (j >= 44) { if (!B.landed) { B.landed = true; SND.step(); } g.font = FONT(slot.size, 700); g.fillStyle = '#63d08f'; g.fillText(fmt(r.endTick), slot.x, y3); }
       else if (j < 30) g.fillText(fmt(B.oldBest), slot.x, y3);
     } else g.fillText(q.s, xx, y3);
     x0 += g.measureText(q.s).width + dot * 2 + 6 + gap;
@@ -953,7 +924,7 @@ function draw() {
   if (r.state === 'ready' && !NEW) {
     // 拍の始めに大きく出て、拍の終わりに向けて薄く小さくなる
     const k = 1 - ((r.wait - 1) % BEAT) / BEAT;
-    g.globalAlpha = 1 - k * 0.7; g.fillStyle = '#f4f6f8'; g.font = FONT(Math.round(72 - k * 16));
+    g.globalAlpha = 1 - k * 0.7; g.fillStyle = '#edf0f3'; g.font = FONT(Math.round(72 - k * 16));
     g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, H / 2);
     g.globalAlpha = 1;
   }
@@ -962,16 +933,16 @@ function draw() {
     const mm = full.msg;
     // 帯の大きさと行の間隔も文字に合わせる
     const head = Math.max(20, small * 1.2), lh = small * 1.75, bh = head * 1.4 + lh * 2 + small * 0.4;
-    g.fillStyle = 'rgba(15,18,22,.85)'; g.fillRect(12, H / 2 - bh / 2, W - 24, bh);
+    g.fillStyle = 'rgba(14,18,22,.85)'; g.fillRect(12, H / 2 - bh / 2, W - 24, bh);
     let y = H / 2 - bh / 2 + head * 0.9;
-    g.fillStyle = '#fde047'; g.font = FONT(head); g.fillText(`Level ${mm.n} done`, W / 2, y);
+    g.fillStyle = '#f5c84c'; g.font = FONT(head); g.fillText(`Level ${mm.n} done`, W / 2, y);
     y += head * 0.5 + lh * 0.75;
-    g.fillStyle = mm.vsAi <= 0 ? '#4ade80' : '#f4f6f8';
+    g.fillStyle = mm.vsAi <= 0 ? '#63d08f' : '#edf0f3';
     g.fillText(pick([`${diff(mm.vsAi)} vs bot`], small, 600, W - 36), W / 2, y);
-    if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
+    if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#63d08f' : '#f26a5f'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
   }
   // ④で WIN! の場面から戻るとき、暗い世界は 10 tick で戻す（一度に全部の色が戻ると唐突なので。docs/art.md 決まり4）
-  if (B && B.bot && j < 10) { g.fillStyle = `rgba(15,18,22,${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
+  if (B && B.bot && j < 10) { g.fillStyle = `rgba(14,18,22,${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
   // クラッカーの紙は、WIN! の場面が終わっても落ちきるまで描く（数字はその上に描く）
   if (R && R.bot) drawCracker(R, rk);
   if (mode === 'run' && r.state === 'won' && full.msg) { /* 上で描いた */ }
@@ -979,7 +950,7 @@ function draw() {
   else if (take) drawWin(r, take, rk);
   else if (B) drawBestFly(r, B, j, slot);
   else if (r.state === 'won' && NEW && r.fx.reveal) { /* 絵を止めている間は、上の時間が止まって見える */ }
-  else if (r.state === 'won') { g.fillStyle = '#fde047'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
+  else if (r.state === 'won') { g.fillStyle = '#f5c84c'; g.font = FONT(28); g.fillText('CLEARED', W / 2, H / 2); }
 }
 const hintEl = $('hint');
 
