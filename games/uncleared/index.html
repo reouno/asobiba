@@ -558,11 +558,16 @@ function cleared(r) {
   const X = r.fx, p = where(), bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
   const beatBot = r.tick < bot, beatBest = !!m && r.tick < m.ticks;
   for (let i = 0; i < 14; i++) X.parts.push({ x: p.x, y: p.y * GAP, vx: (Math.random() * 2 - 1) * 2, vy: Math.random() * 2.4 + 0.6, life: 30 + Math.random() * 16, c: '253,224,71', s: 3 });
-  if (beatBot || beatBest) {
-    X.rings.push({ x: p.x, y: p.y * GAP, t: 0, c: beatBot ? '253,224,71' : '244,246,248', max: beatBot ? 150 : 90, w: 4 });
-    X.flash = { c: beatBot ? '253,224,71' : '244,246,248', a: 0.16 };
-    X.freeze = beatBot ? 8 : 4;
-    if (beatBot) SND.beat();
+  if (beatBot) {
+    // 大きく見せる所（docs/art.md）: ボットを破った瞬間だけ、画面いっぱいに輪を広げる
+    X.rings.push({ x: p.x, y: p.y * GAP, t: 0, c: '253,224,71', max: W * 1.4, w: 7 }, { x: p.x, y: p.y * GAP, t: -7, c: '253,224,71', max: W, w: 3 });
+    X.flash = { c: '253,224,71', a: 0.3 };
+    X.freeze = 10;
+    SND.beat();
+  } else if (beatBest) {
+    X.rings.push({ x: p.x, y: p.y * GAP, t: 0, c: '244,246,248', max: 90, w: 4 });
+    X.flash = { c: '244,246,248', a: 0.16 };
+    X.freeze = 4;
   }
 }
 // 玉: 跳んだ瞬間は縦に伸び、着いた瞬間は横につぶれる。空中は速さの向きに少しだけ伸びる
@@ -579,8 +584,28 @@ function drawBall(r, p, py, t) {
   }
   g.save(); g.translate(p.x, py + PR); g.scale(sx, syy);
   g.beginPath(); g.arc(0, -PR, PR, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#0f1216'; g.fillRect(-4, -PR - 3, 2, 4); g.fillRect(2, -PR - 3, 2, 4);
+  drawEyes(r, p, t);
   g.restore();
+}
+// 目（docs/art.md）: 上向きの力がかかっている間は上、落ちている間は下を見る。丸ノコが近いと細くなる。終わったら ×
+function drawEyes(r, p, t) {
+  g.fillStyle = '#0f1216';
+  if (r.state === 'dead') {
+    g.strokeStyle = '#0f1216'; g.lineWidth = 1.4;
+    for (const ex of [-3, 3]) { g.beginPath(); g.moveTo(ex - 1.6, -PR - 2.6); g.lineTo(ex + 1.6, -PR + 0.6); g.moveTo(ex + 1.6, -PR - 2.6); g.lineTo(ex - 1.6, -PR + 0.6); g.stroke(); }
+    return;
+  }
+  let dy = 0, h = 4;
+  if (r.air && !r.air.crumble) { const v = r.air.a.vy; dy = r.air.a.k < r.air.a.burn || v > 0.02 ? -1.5 : v < -0.03 ? 1.5 : 0; }
+  else if (r.air) dy = 1.5;
+  const st = r.st;
+  for (let i = Math.max(1, Math.floor(p.y)); i <= Math.min(st.floors, Math.floor(p.y) + 2); i++) {
+    const f = st.list[i];
+    if (!f.saw) continue;
+    const d = Math.hypot(p.x - sawX(st, i, t), (p.y - (i - 0.5)) * GAP);
+    if (d < f.saw.r + 42) { h = 2; dy += 1; break; }
+  }
+  g.fillRect(-4, -PR - 3 + dy + (4 - h) / 2, 2, h); g.fillRect(2, -PR - 3 + dy + (4 - h) / 2, 2, h);
 }
 // ボットの影は、塗りの玉ではなく黄色の輪と、通った跡の点。自分のベストは今まで通りの薄い白
 function drawGhost(gh, q, sy, t) {
@@ -617,6 +642,7 @@ function drawParts(X, sy) {
   X.parts = X.parts.filter((q) => q.life > 0);
   for (const q of X.rings) {
     q.t++;
+    if (q.t <= 0) continue;
     const k = q.t / 22;
     g.strokeStyle = `rgba(${q.c},${Math.max(0, 1 - k) * 0.9})`; g.lineWidth = q.w;
     g.beginPath(); g.arc(q.x, sy(q.y) - PR, PR + k * q.max, 0, Math.PI * 2); g.stroke();
