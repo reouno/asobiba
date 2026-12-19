@@ -367,9 +367,12 @@ export function windows(st, s, from, h, wait = MAX_WAIT, max = 99) {
 /**
  * AI（決まりの中で速い道を探す。いちばん速いとは限らない）。各階で、押す長さ holds のそれぞれについて、乗る階ごとに幅 AI_MIN 以上の押しどころを
  * 早い順に per 個試し、階ごとに着いた tick の早いものを beam 個残して進める。押すのは押しどころの左端から AI_MARGIN tick 内側。
+ * 押しどころの決まり（AI_MIN・AI_MARGIN）の中では、beam 24・per 6・押す長さ 2 tick おきで、ほぼ探しきれる
+ * （12-19 に広げた。beam 64・per 12・押す長さ 1 tick おきにしても、試した5レベルで速くならなかった）。
+ * 決まりの外（1〜2 tick の押しどころ）を使えばもっと速い道があることがある。
  * 返り値: { cleared, taps, ticks }
  */
-export function solveFast(st, { minWin = AI_MIN, margin = AI_MARGIN, beam = 8, per = 3, holds = AI_HOLDS } = {}) {
+export function solveFast(st, { minWin = AI_MIN, margin = AI_MARGIN, beam = 24, per = 6, holds = AI_HOLDS } = {}) {
   const at = Array.from({ length: st.floors + 1 }, () => []);
   at[0].push({ ...startState(), taps: [] });
   for (let f = 0; f < st.floors; f++) {
@@ -400,8 +403,8 @@ export function solveFast(st, { minWin = AI_MIN, margin = AI_MARGIN, beam = 8, p
   const res = simulate(st, done.taps);
   return { cleared: res.cleared, taps: done.taps, ticks: res.ticks };
 }
-// AI が試す押す長さ（軽いタップ、途中で離す、押しきる）
-export const AI_HOLDS = [TMIN, 16, 22, TMAX];
+// AI が試す押す長さ（軽いタップから押しきるまで、2 tick おき）
+export const AI_HOLDS = Array.from({ length: (TMAX - TMIN) / 2 + 1 }, (_, i) => TMIN + i * 2);
 
 /**
  * 人に近い bot（試験用）。skill 0〜1。
