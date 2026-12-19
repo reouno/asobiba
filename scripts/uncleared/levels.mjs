@@ -15,7 +15,9 @@ if (process.argv.includes('--ai-only')) {
   for (const l of data.levels) {
     const ai = solveFast(level(l.n, l.v));
     if (!ai.cleared || !simulate(level(l.n, l.v), ai.taps).cleared) throw new Error(`レベル ${l.n} を AI がクリアできない`);
-    if (ai.ticks < l.ai.ticks) faster++;
+    // 探し方を広げても、前に見つけた道より遅くなることはある（残す数に限りがあるので）。そのときは前の道を残す
+    if (ai.ticks >= l.ai.ticks) continue;
+    faster++;
     l.ai = { ticks: ai.ticks, taps: ai.taps };
   }
   await writeFile('games/uncleared/levels.json', JSON.stringify(data) + '\n');
