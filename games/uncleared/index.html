@@ -573,6 +573,7 @@ function cleared(r) {
     SND.stop(beatBot);
     // 1レベルずつのとき（通しは区間の表示がある）。ボットを破ったら画面を明け渡し、止まった時間が真ん中へ出る。
     // ベストだけなら、上の時間と見分けの行がその場で書き換わり、世界は動き続ける（docs/art.md）
+    if (mode === 'level' && beatBot) X.parts = []; // 画面を明け渡すときは、着いたときの粒も残さない
     if (mode === 'level') { X.reveal = { t0: r.tick, stop: X.freeze, old: beatBot ? bot : m.ticks, bot: beatBot }; r.endWait = Math.max(r.endWait, beatBot ? 120 : 90); }
     else SND.pass();
     return;
@@ -636,10 +637,12 @@ function overtake(r, p, sy, t) {
   if (!bot || r.state === 'ready' || t < 10) return;
   const q = tracePos(r.st, bot.segs, t);
   if (!q || q.done) { X.ahead = false; return; }
-  // わざと外すもの（docs/art.md）: ボットが自分より上の階へ出た瞬間、右の目盛りの自分の印を一瞬だけ赤く強く光らせる
-  const late = Math.floor(q.y + 0.05) > r.f;
-  if (late && !X.late && r.state !== 'dead' && r.state !== 'won') X.lateAt = t;
-  X.late = late;
+  // わざと外すもの（docs/art.md）: ボットに1階ぶん以上離されたとき、右の目盛りの自分の印を一瞬だけ赤く強く光らせる。
+  // 高さは目盛りに見えている高さ（自分の玉とボットの影の今の位置）で比べる。最初の跳びの前（スタートでボットが先に出るとき）は数えない。
+  // 一度光ったら、自分がボットと同じ高さか上に戻るまで、もう光らない
+  const gap = q.y - p.y;
+  if (gap <= 0) X.late = false;
+  else if (gap >= 1 && !X.late && r.f > 0 && r.state !== 'dead' && r.state !== 'won') { X.late = true; X.lateAt = t; }
   // 空中は数えない（跳んだだけで外すこともある）。足場に着いて、ボットより上の階にいるときだけ「抜いた」
   if (r.state !== 'stand') return;
   const ahead = r.f > q.y + 0.05;
@@ -675,7 +678,8 @@ function drawGauge(r, p, t) {
     if (gh.label === 'Bot') { g.fillStyle = 'rgba(253,224,71,.9)'; g.fillRect(x - 7, y - 1.5, 14, 3); }
     else { g.strokeStyle = 'rgba(244,246,248,.7)'; g.lineWidth = 1; g.strokeRect(x - 6.5, y - 1.5, 13, 3); }
   }
-  if (t - r.fx.lateAt < 12) { g.fillStyle = '#f87171'; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
+  // ボットに離された瞬間の赤（光っている間に追いつき返したら、そこで消す）
+  if (t - r.fx.lateAt < 12 && r.fx.late) { g.fillStyle = '#f87171'; g.fillRect(x - 14, yOf(p.y) - 3, 22, 6); return; }
   g.fillStyle = r.state === 'dead' ? '#f87171' : '#f4f6f8'; g.fillRect(x - 7, yOf(p.y) - 1.5, 14, 3);
 }
 // ボットを破った瞬間（?look=new、docs/art.md）: 上で止まった時間そのものが、真ん中へ速く動いて大きくなり、行きすぎずに止まる。
@@ -686,9 +690,10 @@ function drawReveal(r, t, y0, s0) {
   if (!R) return;
   const k = t - R.t0 - R.stop, e = 1 - Math.pow(1 - Math.min(1, k / 10), 3);
   const txt = fmt(r.endTick);
-  g.font = FONT(100, 700);
-  // 終わりの大きさ: 画面の幅の 85%
+  g.font = FONT(100, 700); if ('letterSpacing' in g) g.letterSpacing = '-4px';
+  // 終わりの大きさ: 画面の幅の 85%（字の間を詰めた幅で測る）
   const S = Math.max(s0, 100 * W * 0.85 / g.measureText(txt).width);
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
   const y = y0 + (H * 0.3 - y0) * e;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f4f6f8';
   // 大きな数字は字の間を少し詰める（初期設定の字の間は、大きくすると空きすぎる）
