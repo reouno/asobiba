@@ -538,6 +538,8 @@ const SND = {
   stop: (bot) => { FX.noise(0.025, 0.5, 5200, 1.2); if (bot) FX.tone(66, 0.38, 'sine', 0.3, 38); },
   // ベストだけ破ったときの、短い高い音1つ（抜いた合図より控えめ）
   step: () => FX.tone(1568, 0.07, 'sine', 0.04),
+  // クラッカーの破裂と、紙が散る音
+  pop: () => { FX.noise(0.08, 0.5, 1800, 0.7); FX.noise(0.3, 0.12, 5000, 0.5); },
 };
 // 着いたときの足場の沈み（ばねのように戻る）。見た目だけで、乗れる所は変わらない
 function dipOf(X, i, t) {
@@ -726,6 +728,22 @@ function drawWinToBest(r, R, tr) {
   const txt = fmt(r.endTick), st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8, S2 = fitSize(txt, 0.55, 700);
   const sz = st + (S2 - st) * eout;
   g.font = FONT(sz, 700); tight(sz * eout); g.fillText(txt, W / 2, ty + (H * 0.3 - ty) * eout); loose();
+}
+// ③④ クラッカー（礼於さん 12-19 に選んだ）: WIN! が出た瞬間、下の左右の角から紙の切れが1回だけはじける。色は役目の色（黄・白・緑・薄い青）。重さと空気の抵抗で舞って落ちる
+function drawCracker(R, k) {
+  if (!R.paper) {
+    R.paper = []; SND.pop();
+    for (const side of [-1, 1]) for (let i = 0; i < 26; i++) {
+      const ang = (-Math.PI / 2) + side * (0.25 + Math.random() * 0.45), sp = 22 + Math.random() * 10;
+      R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#fde047', '#f4f6f8', '#4ade80', '#7dd3fc'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
+    }
+  }
+  for (const q of R.paper) {
+    if (q.last !== k) { q.last = k; q.vy += 0.35; q.vx *= 0.96; q.vy *= q.vy > 3 ? 0.94 : 0.97; q.x += q.vx + Math.sin(k * 0.25 + q.ph) * 0.8; q.y += q.vy; q.rot += q.vr; }
+    if (q.y > H + 20) continue;
+    g.save(); g.translate(q.x, q.y); g.rotate(q.rot); g.scale(1, Math.cos(k * 0.3 + q.ph));
+    g.fillStyle = q.c; g.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); g.restore();
+  }
 }
 // ②④ ベスト更新: 自分のタイムが真ん中に大きく出て、差を見せたあと、上の「Your best」の欄へ飛んで収まる。
 // j は場面の始めからの tick、slot は欄の数字の位置（左端と高さ）と大きさ
@@ -948,7 +966,13 @@ function draw() {
     g.fillStyle = mm.vsAi <= 0 ? '#4ade80' : '#f4f6f8';
     g.fillText(pick([`${diff(mm.vsAi)} vs bot`], small, 600, W - 36), W / 2, y);
     if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
-  } else if (take && tr >= 0) drawWinToBest(r, take, tr);
+  }
+  // ④で WIN! の場面から戻るとき、暗い世界は 10 tick で戻す（一度に全部の色が戻ると唐突なので。docs/art.md 決まり4）
+  if (B && B.bot && j < 10) { g.fillStyle = `rgba(15,18,22,${1 - j / 10})`; g.fillRect(0, 0, W, H); }
+  // クラッカーの紙は、WIN! の場面が終わっても落ちきるまで描く（数字はその上に描く）
+  if (R && R.bot && mode === 'level') drawCracker(R, rk);
+  if (mode === 'run' && r.state === 'won' && full.msg) { /* 上で描いた */ }
+  else if (take && tr >= 0) drawWinToBest(r, take, tr);
   else if (take) drawWin(r, take, rk);
   else if (B) drawBestFly(r, B, j, slot);
   else if (r.state === 'won' && NEW && r.fx.reveal) { /* 絵を止めている間は、上の時間が止まって見える */ }
