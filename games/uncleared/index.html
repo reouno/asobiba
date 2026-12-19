@@ -713,7 +713,8 @@ function drawWin(r, R, k) {
   const S = fitSize('WIN!', 0.85, 800), y = H * 0.26, e = 1 - Math.pow(1 - Math.min(1, k / 8), 3), sz = S * (1.15 - 0.15 * e);
   if (!R.sounded) { R.sounded = true; SND.pass(); }
   g.fillStyle = '#f4f6f8'; g.font = FONT(sz, 800); tight(sz); g.fillText('WIN!', W / 2, y); loose();
-  if (k < 12) return;
+  // タイムと差は、クラッカーの紙がいちばん高い所を過ぎてから出す（紙の固まりが差の行に重ならない）
+  if (k < 22) return;
   const st = Math.max(40, 14 / scale), ty = y + S * 0.5 + st * 0.8;
   g.fillStyle = '#f4f6f8'; g.font = FONT(st, 700); g.fillText(fmt(r.endTick), W / 2, ty);
   drawDiffLine(minus(r.endTick - R.botT), '253,224,71', R.botT, ty + st * 0.6 + 24, Math.max(28, 14 / scale));
@@ -738,8 +739,9 @@ function drawCracker(R, k) {
       R.paper.push({ x: side < 0 ? 6 : W - 6, y: H - 10, vx: -side * Math.abs(Math.cos(ang)) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5, c: ['#fde047', '#f4f6f8', '#4ade80', '#7dd3fc'][i % 4], w: 3 + Math.random() * 2, h: 7 + Math.random() * 4, ph: Math.random() * 6 });
     }
   }
+  // 1回の描画で何 tick 進んでも、tick の数だけ動かす（画面の書き換えが遅い端末でも同じ重さと速さで落ちる）
+  for (R.pk ??= 0; R.pk < k; R.pk++) for (const q of R.paper) { q.vy += 0.35; q.vx *= 0.96; q.vy *= q.vy > 3 ? 0.94 : 0.97; q.x += q.vx + Math.sin(R.pk * 0.25 + q.ph) * 0.8; q.y += q.vy; q.rot += q.vr; }
   for (const q of R.paper) {
-    if (q.last !== k) { q.last = k; q.vy += 0.35; q.vx *= 0.96; q.vy *= q.vy > 3 ? 0.94 : 0.97; q.x += q.vx + Math.sin(k * 0.25 + q.ph) * 0.8; q.y += q.vy; q.rot += q.vr; }
     if (q.y > H + 20) continue;
     g.save(); g.translate(q.x, q.y); g.rotate(q.rot); g.scale(1, Math.cos(k * 0.3 + q.ph));
     g.fillStyle = q.c; g.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); g.restore();
@@ -968,9 +970,9 @@ function draw() {
     if (mm.vsMine != null) { y += lh; g.fillStyle = mm.vsMine <= 0 ? '#4ade80' : '#f87171'; g.fillText(pick([`${diff(mm.vsMine)} vs your best run`, `${diff(mm.vsMine)} vs your best`], small, 600, W - 36), W / 2, y); }
   }
   // ④で WIN! の場面から戻るとき、暗い世界は 10 tick で戻す（一度に全部の色が戻ると唐突なので。docs/art.md 決まり4）
-  if (B && B.bot && j < 10) { g.fillStyle = `rgba(15,18,22,${1 - j / 10})`; g.fillRect(0, 0, W, H); }
+  if (B && B.bot && j < 10) { g.fillStyle = `rgba(15,18,22,${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }
   // クラッカーの紙は、WIN! の場面が終わっても落ちきるまで描く（数字はその上に描く）
-  if (R && R.bot && mode === 'level') drawCracker(R, rk);
+  if (R && R.bot) drawCracker(R, rk);
   if (mode === 'run' && r.state === 'won' && full.msg) { /* 上で描いた */ }
   else if (take && tr >= 0) drawWinToBest(r, take, tr);
   else if (take) drawWin(r, take, rk);
