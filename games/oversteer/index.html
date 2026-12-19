@@ -29,6 +29,11 @@
   .times dd { margin: 0; font-variant-numeric: tabular-nums; }
   .note { color: var(--sub); font-size: 14px; }
   .err { color: var(--bad); }
+  .opts { display: grid; gap: 10px; }
+  .opt { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 6px; align-items: center; }
+  .opt > span { color: var(--sub); font-size: 15px; }
+  .seg { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-size: 15px; }
+  .seg[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .err .btn { margin-left: 8px; color: var(--fg); }
   .btn { min-height: 48px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #062033; font-weight: 700; }
@@ -55,6 +60,12 @@
   <p class="lead" id="lead"></p>
   <p class="sub">Every level is timed. The bot's time is the one to beat.</p>
   <p class="err" id="err" hidden>Couldn't load the levels. <button class="btn" id="retry">Try again</button></p>
+  <h2>Controls</h2>
+  <div class="opts">
+    <div class="opt" id="steerRow" hidden><span>Steer</span><button class="seg" data-steer="touch">Touch</button><button class="seg" data-steer="tilt">Tilt</button></div>
+    <div class="opt"><span>View</span><button class="seg" data-view="road">Follows road</button><button class="seg" data-view="fixed">Fixed</button></div>
+  </div>
+  <p class="note" id="optNote"></p>
   <h2>Levels</h2>
   <div class="rows" id="levels"></div>
   <p class="note" id="more"></p>
@@ -171,8 +182,57 @@ const keys = { l: false, r: false };
 function steerNow() {
   let l = keys.l, r = keys.r;
   for (const s of touches.values()) { if (s < 0) l = true; else r = true; }
+  if (!l && !r && OPT.steer === 'tilt') { if (tilt.dir < 0) l = true; else if (tilt.dir > 0) r = true; }
   return (r ? 1 : 0) - (l ? 1 : 0);
 }
+
+// ---- 設定（この端末に覚える）: 曲がり方（タッチ / 傾き）、画面の回り方（道に合わせて回る / 回らない） ----
+const OPT = { steer: 'touch', view: 'road' };
+try { if (localStorage.getItem('oversteer:steer') === 'tilt') OPT.steer = 'tilt'; if (localStorage.getItem('oversteer:view') === 'fixed') OPT.view = 'fixed'; } catch (e) {}
+const saveOpt = () => { try { localStorage.setItem('oversteer:steer', OPT.steer); localStorage.setItem('oversteer:view', OPT.view); } catch (e) {} };
+// 傾きが使えるのは、指で触る端末で、向きのセンサーの知らせがあるとき（PC では出さない）
+const CAN_TILT = typeof DeviceOrientationEvent !== 'undefined' && !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const NEEDS_OK = CAN_TILT && typeof DeviceOrientationEvent.requestPermission === 'function'; // iPhone / iPad は許可が要る
+if (!CAN_TILT) OPT.steer = 'touch';
+let optMsg = '';
+/** 傾き: 画面の向きに合わせた左右の傾き（度）。レベルの始めの傾きを 0 として、7 度を越えたら切り、4 度まで戻したらまっすぐ */
+const tilt = { raw: null, zero: null, dir: 0 };
+function tiltRaw(e) {
+  const a = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  if (a === 90) return e.beta;
+  if (a === -90 || a === 270) return -e.beta;
+  if (a === 180) return -e.gamma;
+  return e.gamma;
+}
+addEventListener('deviceorientation', (e) => {
+  if (e.gamma == null) return;
+  tilt.raw = tiltRaw(e);
+  if (tilt.zero == null) tilt.zero = tilt.raw;
+  const v = tilt.raw - tilt.zero;
+  if (tilt.dir === 0) tilt.dir = v > 7 ? 1 : v < -7 ? -1 : 0;
+  else if (tilt.dir * v < 4) tilt.dir = v > 7 ? 1 : v < -7 ? -1 : 0;
+});
+/** 許可を頼む（iPhone / iPad。押した操作の中で呼ぶ）。通れば true */
+async function askTilt() {
+  if (!NEEDS_OK) return true;
+  try { return (await DeviceOrientationEvent.requestPermission()) === 'granted'; } catch (e) { return false; }
+}
+async function pickSteer(v) {
+  if (v === 'tilt') {
+    const ok = await askTilt();
+    if (!ok) { OPT.steer = 'touch'; optMsg = "Motion access wasn't allowed, so steering stays on touch."; saveOpt(); renderOpts(); return; }
+  }
+  OPT.steer = v; optMsg = ''; saveOpt(); renderOpts();
+}
+function renderOpts() {
+  $('steerRow').hidden = !CAN_TILT;
+  document.querySelectorAll('[data-steer]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.steer === OPT.steer)));
+  document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === OPT.view)));
+  $('optNote').textContent = optMsg || (NEEDS_OK && OPT.steer !== 'tilt' ? 'To use Tilt, your phone will ask for motion access. Tap Allow.' : '');
+}
+document.querySelectorAll('[data-steer]').forEach((b) => b.addEventListener('click', () => pickSteer(b.dataset.steer)));
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { OPT.view = b.dataset.view; saveOpt(); renderOpts(); }));
+renderOpts();
 $('play').addEventListener('pointerdown', (e) => {
   if (e.target.closest('button') || !$('result').hidden) return;
   e.preventDefault();
@@ -217,6 +277,8 @@ const SND = {
 let run = null, raf = 0;
 const BEAT = 30, COUNT = BEAT * 2;
 const HINTS = { 1: 'Hold the left or right side to steer. Touch a wall and the run is over.', 3: 'The faster you go, the more the car slides. Turn in early.' };
+const HINTS_TILT = { 1: 'Tilt the phone to steer. Touch a wall and the run is over.' };
+const hintOf = (n) => (OPT.steer === 'tilt' && HINTS_TILT[n]) || HINTS[n];
 
 /** コースの描き方を作る（レベルごとに1回） */
 function pathsOf(st) {
@@ -246,11 +308,16 @@ function show() {
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
 function startLevel(n) {
+  if (OPT.steer === 'tilt') {
+    tilt.zero = null; tilt.dir = 0;
+    // iPhone / iPad は、開き直すたびに押した操作の中で頼み直す（一度許可していれば何も出ない）。断られたらタッチに戻す
+    if (NEEDS_OK) askTilt().then((ok) => { if (!ok) { OPT.steer = 'touch'; optMsg = "Motion access wasn't allowed, so steering stays on touch."; saveOpt(); renderOpts(); } });
+  }
   const st = stOf(n), l = LV.levels[n - 1], mine = bestOf(n);
   const car = startCar(st);
   run = { n, st, state: 'ready', wait: COUNT, tick: 0, car, inputs: [], steer: 0, acc: 0, last: performance.now(),
     botT: l.ai.ticks, best: mine, bot: trace(st, l.ai.inputs), mineTr: mine ? trace(st, mine.inputs) : null,
-    cam: { x: car.x, y: car.y, a: car.h }, skids: [], rear: null, skidSnd: 0,
+    cam: { x: car.x, y: car.y, a: OPT.view === 'fixed' ? -Math.PI / 2 : car.h }, skids: [], rear: null, skidSnd: 0,
     fx: { freeze: 0, holdTo: 0, shake: 0, parts: [], trail: [], ahead: false, reveal: null }, shown: false };
   FX.count(false);
   show();
@@ -259,6 +326,7 @@ function toList() { cancelAnimationFrame(raf); run = null; hintEl.hidden = true;
 
 function stepTick() {
   const r = run, c = r.car;
+  moveCam(r);
   if (r.state === 'ready') {
     r.wait--;
     if (r.wait > 0 && r.wait % BEAT === 0) FX.count(false);
@@ -393,18 +461,31 @@ function drawBot(r, q, t) {
   carRect(q.x, q.y, q.h, null, 'rgba(253,224,71,.9)');
 }
 
+/**
+ * カメラ（見た目だけ。1 tick に1回）。
+ * 'road': 道の向きを上にする。車の向きや滑りではなく、少し先までの道の向きを、ゆっくり追う
+ *   （前は車の進む向きを追っていたので、切るたび・滑るたびに画面が揺れて酔いやすかった）。
+ * 'fixed': 画面は回らない（コースの最初の向きが上）
+ */
+function moveCam(r) {
+  const c = r.car, st = r.st;
+  r.cam.x = c.x; r.cam.y = c.y;
+  if (OPT.view === 'fixed') { r.cam.a = -Math.PI / 2; return; }
+  const i = Math.min(st.xs.length - 1, c.i + 4), j = Math.min(st.xs.length - 1, c.i + 40);
+  if (j <= i) return;
+  const want = Math.atan2(st.ys[j] - st.ys[i], st.xs[j] - st.xs[i]);
+  let d = want - r.cam.a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+  // ゆっくり追い、1 tick に回る量にも上限を置く（毎秒 55 度まで。急な角でも画面がぐるっと回らない）。
+  // bot の走りで比べると、回る速さの最大は前の約半分、切るたびの揺れ（回る速さの変化の合計）は前の 2〜4 分の 1
+  r.cam.a += Math.max(-0.016, Math.min(0.016, d * 0.035));
+}
 function draw() {
   const r = run, st = r.st, c = r.car, t = r.tick, X = r.fx, P = pathsOf(st);
-  // カメラ: 車の進む向きを上にする（ゆっくり追う）。車は画面の下寄り、前が広く見える
-  const sp = Math.hypot(c.vx, c.vy);
-  const want = sp > 0.8 ? Math.atan2(c.vy, c.vx) : c.h;
-  let d = want - r.cam.a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-  r.cam.a += d * 0.09; r.cam.x = c.x; r.cam.y = c.y;
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   g.fillStyle = '#0f1216'; g.fillRect(0, 0, W, H);
   g.save();
   if (X.shake > 0.2) { g.translate((Math.random() * 2 - 1) * X.shake, (Math.random() * 2 - 1) * X.shake); X.shake *= 0.86; }
-  g.translate(W / 2, H * 0.68); g.scale(ZOOM, ZOOM); g.rotate(-(r.cam.a + Math.PI / 2)); g.translate(-r.cam.x, -r.cam.y);
+  g.translate(W / 2, H * (OPT.view === 'fixed' ? 0.56 : 0.68)); g.scale(ZOOM, ZOOM); g.rotate(-(r.cam.a + Math.PI / 2)); g.translate(-r.cam.x, -r.cam.y);
 
   const R = reveal(r, t), rk = R ? t - R.t0 - R.stop : -1;
   const tr = R && R.bot && R.best && rk >= WIN_LEN && rk < WIN_LEN + TR_LEN ? (rk - WIN_LEN) / TR_LEN : -1;
@@ -489,7 +570,7 @@ function draw() {
   }
   if (!take) drawGauge(r, t);
   // 説明（レベルの始め）。日本語に差し替えられるよう、文字の要素で出す
-  const hint = HINTS[r.n] && (r.state === 'ready' || (r.state === 'drive' && t < 200)) ? HINTS[r.n] : '';
+  const hint = hintOf(r.n) && (r.state === 'ready' || (r.state === 'drive' && t < 200)) ? hintOf(r.n) : '';
   if (hintEl.dataset.s !== hint) { hintEl.dataset.s = hint; hintEl.textContent = hint; hintEl.hidden = !hint; }
 
   if (B && B.bot && j < 10) { g.fillStyle = `rgba(15,18,22,${1 - (j + 1) / 11})`; g.fillRect(0, 0, W, H); }

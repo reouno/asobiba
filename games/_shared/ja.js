@@ -298,6 +298,16 @@ const DICT = {
   'Hold the left or right side to steer. Touch a wall and the run is over.': '画面の左か右を押しているあいだ曲がる。壁に触れたら終わり。',
   'The faster you go, the more the car slides. Turn in early.': '速いほど車は横に滑る。早めに曲がり始めて。',
   'Hit the wall': '壁に当たった',
+  Steer: '曲がり方',
+  Touch: 'タッチ',
+  Tilt: '傾き',
+  View: '画面',
+  'Follows road': '道に合わせて回る',
+  Fixed: '回らない',
+  "Motion access wasn't allowed, so steering stays on touch.": '動きのセンサーが許可されなかったので、タッチで曲がる。',
+  'To use Tilt, your phone will ask for motion access. Tap Allow.': '傾きを選ぶと、スマホが動きのセンサーの許可を聞いてくる。「許可」を押して。',
+  'Tilt the phone to steer. Touch a wall and the run is over.': 'スマホを傾けると曲がる。壁に触れたら終わり。',
+
   "Couldn't load the levels.": 'レベルを読み込めなかった。',
   'Out of time': '時間切れ',
 
