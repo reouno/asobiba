@@ -1,17 +1,27 @@
 /*
- * ボットが先にいる場のゲーム（Uncleared、Oversteer）で共通の画面の部品。
+ * ボットが先にいる場のゲーム（Uncleared、Oversteer）で共通の画面の部品。紙と墨。
  * 値と決まりは docs/art.md の1節（色の表、字体、画面の部品）。ゲームごとの部品は各ゲームの <style> に置く。
  */
 @font-face {
   font-family: 'Archivo'; src: url('fonts/archivo.woff2') format('woff2');
   font-weight: 400 800; font-stretch: 75% 100%; font-display: swap;
 }
+/* 筆の字: 数字（Yuji Syuku）と、勝・機の2字（Yuji Boku）だけを切り出したもの。キャンバスの大きな数字と判子に使う */
+@font-face { font-family: 'Yuji Syuku Num'; src: url('fonts/yuji-syuku-num.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Yuji Boku Kan'; src: url('fonts/yuji-boku-kan.woff2') format('woff2'); font-display: swap; }
 :root {
-  --bg: #0e1216; --deep1: #12171c; --deep2: #161c22; --line: #252c34; --floor: #39424c;
-  --fg: #edf0f3; --sub: #a3adb8; --mute: #7b8692;
-  --bot: #f5c84c; --on-bot: #1a1405; --good: #63d08f; --bad: #f26a5f;
-  --accent: var(--bot);
+  /* 紙の地に墨の字。朱はボットと、押す物の主な行動。文字の色は紙の上で 4.5:1 以上 */
+  --bg: #eee8da; --deep1: #e6dfcf; --line: rgba(22, 20, 15, .16); --floor: rgba(22, 20, 15, .35);
+  --fg: #16140f; --sub: #5c544a; --mute: #6e665b;
+  --bot: #b42f1c; --on-bot: #f4efe4; --good: #2e6b57; --bad: #b42f1c;
+  --accent: var(--bot); --veil: rgba(238, 232, 218, .97);
   --ease-in: cubic-bezier(0, 0, .2, 1);
+}
+/* Uncleared の前の見た目（?look=old）は暗い地のまま（html と body の両方に付ける） */
+.look-old {
+  --bg: #0e1216; --deep1: #12171c; --line: #252c34; --floor: #39424c;
+  --fg: #edf0f3; --sub: #a3adb8; --mute: #7b8692;
+  --bot: #f5c84c; --on-bot: #1a1405; --good: #63d08f; --bad: #f26a5f; --veil: rgba(14, 18, 22, .97);
 }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
   font: 16px/1.5 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums;
@@ -63,8 +73,8 @@ canvas { display: block; outline: none; touch-action: none; }
 #mute { right: 8px; }
 #mute svg { display: block; margin: auto; }
 
-/* 結果: 箱に入れず、世界を暗くした上に直接置く（数字の後ろは絵が見えないくらいまで暗く） */
-#result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14, 18, 22, .97); padding: 24px;
+/* 結果: 箱に入れず、世界を紙で覆った上に直接置く（数字の後ろは絵が見えないくらいまで） */
+#result { position: absolute; inset: 0; display: grid; place-items: center; background: var(--veil); padding: 24px;
   animation: in-fade 200ms var(--ease-in); }
 .panel { width: min(100%, 380px); box-sizing: border-box; }
 .panel h2 { margin: 0 0 8px; font-size: 40px; line-height: 1.05; font-weight: 800; font-stretch: 78%; letter-spacing: -0.035em;

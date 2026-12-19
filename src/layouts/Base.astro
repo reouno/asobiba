@@ -76,17 +76,18 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
 </html>
 <style is:global>
   /*
-   * 素の見た目（CLAUDE.md「デザインの決まりごと」）。白地に黒い文字、アクセントは1色。
-   * フォントはシステムフォントだけ（外部読み込みなし）。影・グラデーション・網点は使わない。
+   * 素の見た目（CLAUDE.md「デザインの決まりごと」）。紙の地に墨の文字、アクセントは朱の1色（ゲームと同じ紙と墨。CANON.md P7）。
+   * フォントはシステムフォントだけ（外部読み込みなし）。影・グラデーション・網点は使わない。サイトの地は平らな紙の色で、模様は敷かない。
    */
   :root {
-    --fg: #111111;
-    --muted: #555555;
-    --bg: #ffffff;
-    --surface: #f6f6f4;
-    --line: #e2e2de;
-    /* 白い文字を載せても 4.5:1 を超える赤。白地の上の文字にも使える */
-    --accent: #d62d20;
+    --fg: #16140f;
+    --muted: #5c544a;
+    --bg: #eee8da;
+    --surface: #e6dfcf;
+    --line: #d6cdb9;
+    /* 朱。紙の色の文字を載せても、紙の地の上の文字にしても 4.5:1 を超える */
+    --accent: #b42f1c;
+    --on-accent: #f4efe4;
     --radius: 8px;
     color-scheme: light;
     font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
@@ -103,7 +104,7 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
   .logo { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; text-decoration: none; padding: 10px 0; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 28px;
-    font: inherit; font-weight: 700; font-size: 1.1rem; color: #fff; background: var(--accent);
+    font: inherit; font-weight: 700; font-size: 1.1rem; color: var(--on-accent); background: var(--accent);
     border: 0; border-radius: var(--radius); text-decoration: none; cursor: pointer;
   }
   .btn:hover { filter: brightness(0.92); }
@@ -117,7 +118,7 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
   html.ja-wait body { visibility: hidden; }
   .lang-back {
     position: fixed; right: 12px; bottom: 12px; z-index: 50; font-weight: 700; font-size: 1rem;
-    color: #fff; background: var(--fg); border-radius: var(--radius); padding: 0 12px; text-decoration: none;
+    color: var(--bg); background: var(--fg); border-radius: var(--radius); padding: 0 12px; text-decoration: none;
     min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
