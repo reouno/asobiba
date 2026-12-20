@@ -294,8 +294,8 @@ const DICT = {
   'Faint platforms come and go. Land when they are dark.': '薄い足場は消えたり出たりする。濃いときに着地して。',
   // 週のレベル
   'This week': '今週',
-  'New hard levels open for everyone at the same time. Be the first to clear one and your name stays on it. The bot has cleared each level. Its time is shown once someone clears it on this page.':
-    '難しい新しいレベルが、全員に同じ時刻に開く。最初にクリアすると、そのレベルに名前が残る。botはどのレベルもクリアしている。botのタイムは、だれかがこのページでクリアしたら見せる。',
+  'New hard levels open for everyone at the same time. Be the first to clear one and your name stays on it. The bot has cleared each level. Its time is shown after the first clear.':
+    '難しい新しいレベルが、全員に同じ時刻に開く。最初にクリアすると、そのレベルに名前が残る。botはどのレベルもクリアしている。botのタイムは、初クリアのあとに見せる。',
   'Send inputs from your own tools': '自分の道具で作った入力を送る',
   "The physics is public and fixed (sim.js). Inputs sent here go on their own board, with their own first clear. Paste one level's inputs as [[tick, hold], ...].":
     '物理は公開していて変わらない（sim.js）。ここから送った入力は別の順位表に載り、初クリアもそちらで数える。1レベル分の入力を [[tick, hold], ...] の形で貼る。',
@@ -311,7 +311,8 @@ const DICT = {
   'First clear': '初クリア',
   'Shown after the first clear': '初クリアのあとに見せる',
   'Tries so far': 'これまでの挑戦',
-  'Bot time after first clear': 'botのタイムは初クリアのあと',
+  'Bot —': 'bot —',
+  "This level isn't open yet.": 'このレベルはまだ開いていない。',
   "First clear. Your name stays on this level, and the bot's time is now shown.": '初クリア。このレベルに名前が残る。botのタイムも見られるようになった。',
 
   // ---- Oversteer（試作。一覧に出さない） ----

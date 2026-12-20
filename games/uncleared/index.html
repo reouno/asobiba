@@ -31,7 +31,7 @@
     <div id="wkBox" hidden>
       <h2 id="wkHead">This week</h2>
       <div class="runbox">
-        <p class="note">New hard levels open for everyone at the same time. Be the first to clear one and your name stays on it. The bot has cleared each level. Its time is shown once someone clears it on this page.</p>
+        <p class="note">New hard levels open for everyone at the same time. Be the first to clear one and your name stays on it. The bot has cleared each level. Its time is shown after the first clear.</p>
         <div class="rows" id="week"></div>
         <details id="wkInput">
           <summary>Send inputs from your own tools</summary>
@@ -149,7 +149,7 @@ function diff(ticks) { return (ticks < 0 ? '-' : '+') + fmt(Math.abs(ticks)); }
 let LV = null;   // levels.json
 let data = null; // /list の返事
 // 週のレベル（weekly.json の種と、/week の返事）。全員に同じ時刻に開き、最初にクリアした人を競う。
-// 記録は「遊んだ」（このページで遊んだ）と「入力を送った」（道具を使った）の2つの順位表に分ける（CANON 論理13）
+// 記録は「遊んだ」（このページで遊んだ）と「入力を送った」（道具を使った）の2つの順位表に分ける（PR #50 の論理13。マージ前）
 let WK = null, wkData = null;
 const wkSt = new Map();
 function wkStOf(id) {
@@ -166,12 +166,16 @@ async function load() {
   $('err').hidden = true;
   try {
     if (!LV) LV = await (await fetch('levels.json')).json();
-    if (!WK) WK = await (await fetch('weekly.json')).json();
     const r = await fetch(`${API}/list?player=${ME}&src=${encodeURIComponent(SRC)}`, { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     data = await r.json();
-    // 週のレベルが読めなくても、ふだんのレベルは遊べるようにする
-    try { const w = await fetch(`${API}/week?player=${ME}`, { cache: 'no-store' }); wkData = w.ok ? await w.json() : null; } catch (e) { wkData = null; }
+    // 週のレベルが読めなくても、ふだんのレベルは遊べるようにする。ほかのサイトに置いた版（HOME あり）では出さない（試用環境だけの試作）
+    if (!HOME) {
+      try {
+        if (!WK) WK = await (await fetch('weekly.json')).json();
+        const w = await fetch(`${API}/week?player=${ME}`, { cache: 'no-store' }); wkData = w.ok ? await w.json() : null;
+      } catch (e) { wkData = null; }
+    }
   } catch (e) {
     $('err').textContent = "Can't reach the server. Try again in a moment.";
     $('err').hidden = false;
@@ -542,6 +546,7 @@ function showResult() {
   if (rep.error) {
     $('r-title').textContent = won ? (mode === 'run' ? fmt(full.total) : fmt(r.endTick, true)) : 'Out';
     $('r-text').textContent = rep.error === 429 ? 'This came in too fast to count. Play it through to save it.'
+      : rep.error === 403 && r.wk ? "This level isn't open yet."
       : rep.error === 403 ? 'Clear the level before this one first.'
       : "Couldn't save this run. The server didn't answer.";
     if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => (r.wk ? startWeek(r.wk) : startLevel(r.n)), true);
@@ -664,8 +669,9 @@ function crashed(r, reason, p) {
   if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
 }
 function cleared(r) {
-  const X = r.fx, bot = botTicks(r) ?? Infinity, m = ghostMine.get(r.wk ? 'w:' + r.wk : r.n);
-  const beatBot = r.tick < bot, beatBest = !!m && r.tick < m.ticks;
+  // 週のレベルでボットのタイムを出していないときは、ボットに勝ったとは言わない（タイムが分からない）
+  const X = r.fx, bot = botTicks(r), m = ghostMine.get(r.wk ? 'w:' + r.wk : r.n);
+  const beatBot = bot != null && r.tick < bot, beatBest = !!m && r.tick < m.ticks;
   if (beatBot || beatBest) {
     // クリアしたときの4つ（docs/art.md）: ②ベスト更新、③ボットに勝った、④その両方。①クリアだけは下の CLEARED。
     // 記録が出た瞬間は時計が止まり、絵も数フレーム止める。輪・光・粒は出さない
@@ -1051,7 +1057,7 @@ function draw() {
   const m = ghostMine.get(r.wk ? 'w:' + r.wk : r.n);
   const legend = (mineLabel) => {
     const bt = botTicks(r);
-    const ps = [{ c: P.bot3, s: bt != null ? `Bot ${fmt(bt)}` : 'Bot time after first clear', bot: true }];
+    const ps = [{ c: P.bot3, s: bt != null ? `Bot ${fmt(bt)}` : 'Bot —', bot: true }];
     // ベストを更新したあとは、送った結果が返る前でも後でも、前のベストから入れ替える
     if (B) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
     else if (m) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(m.ticks)}` });
