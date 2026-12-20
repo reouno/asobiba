@@ -269,10 +269,12 @@ export class StageLab extends DurableObject {
       if (me != null) mine[b] = this.one('SELECT ticks FROM wk_best WHERE player = ? AND level = ? AND board = ?', me, l.id, b).ticks ?? null;
     }
     const t = this.one(`SELECT COUNT(*) n, COUNT(DISTINCT player) p, COALESCE(SUM(cleared), 0) c FROM wk_attempts WHERE level = ? AND board = 'play'`, l.id);
-    // 届いた階（「遊んだ」の順位表）。いちばん上に先に届いた人と、自分のいちばん上。初クリアの前に、どこまで来ているかを見せる
+    // 届いた階（「遊んだ」の順位表）。いちばん上に先に届いた人と、自分のいちばん上。初クリアの前に、どこまで来ているかを見せる。
+    // 数え方はゲームの画面の「Floor x / N」と同じ（目指していた階 = 立っていた階 + 1。スタートで落ちたら 1）
+    const shown = (f) => (f == null ? null : Math.min(f + 1, l.floors));
     const hi = this.one(`SELECT player, floor FROM wk_attempts WHERE level = ? AND board = 'play' ORDER BY floor DESC, at LIMIT 1`, l.id);
-    const reach = { top: hi.floor ? { floor: hi.floor, by: name(hi.player) } : null,
-      mine: me != null ? this.one(`SELECT MAX(floor) f FROM wk_attempts WHERE level = ? AND board = 'play' AND player = ?`, l.id, me).f ?? null : null };
+    const reach = { top: hi.floor != null ? { floor: shown(hi.floor), by: name(hi.player) } : null,
+      mine: me != null ? shown(this.one(`SELECT MAX(floor) f FROM wk_attempts WHERE level = ? AND board = 'play' AND player = ?`, l.id, me).f) : null };
     // ボットのタイムは「遊んだ」の初クリアが出てから
     return { id: l.id, floors: l.floors, tries: t.n, players: t.p, clears: t.c, first, best, mine, reach, bot: first.play ? { ticks: l.bot.ticks } : null };
   }
@@ -296,8 +298,9 @@ export class StageLab extends DurableObject {
       if (w.l.opens > now) return json({ error: 'not open' }, 403);
       const p = this.player(b.player, now);
       const res = simulate(w.st, b.taps);
-      // 「遊んだ」は、前の記録（または一覧を開いたとき）から、そのプレイにかかる時間も経っていないクリアは受けない
-      if (b.board === 'play' && res.cleared && now - (p.last_at || 0) < res.ticks * (1000 / 60) * 0.7) return json({ error: 'too fast' }, 429);
+      // 「遊んだ」は、前の記録（または一覧を開いたとき）から、そのプレイにかかる時間も経っていない挑戦は受けない
+      // （クリアでなくても、届いた階の順位に載るので）
+      if (b.board === 'play' && now - (p.last_at || 0) < res.ticks * (1000 / 60) * 0.7) return json({ error: 'too fast' }, 429);
       this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
       this.sql.exec('INSERT INTO wk_attempts (player, level, board, cleared, floor, reason, ticks, at) VALUES (?,?,?,?,?,?,?,?)',
         p.num, w.l.id, b.board, res.cleared ? 1 : 0, res.floor, res.reason, res.ticks, now);
