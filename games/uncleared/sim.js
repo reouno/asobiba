@@ -63,26 +63,31 @@ export function level(n, v = 0, opt = {}) {
   const rand = rng(Math.imul(n, 2654435761) ^ Math.imul(v + 1, 40503) ^ 0x51ed);
   const R = (a, b) => a + (b - a) * rand();
   const d = 1 - Math.exp(-(n - 1) / 28); // 難しさ 0（レベル1）→ 0.5（20）→ 1 に近づく
-  // opt.floors: 週のレベル（weekly.json）だけが使う。乱数を引く順は変えないので、ふだんのレベルは前と同じになる。
+  // opt.floors・opt.ramp: 週のレベル（weekly.json）だけが使う。乱数を引く順は変えないので、ふだんのレベルは前と同じになる。
   // 崩れた階をビットで持つので 30 階まで
   const usual = Math.min(16, 7 + Math.floor((n - 1) / 4) + Math.floor(rand() * 2));
   const floors = opt.floors ? Math.min(30, opt.floors) : usual;
   const windP = Math.max(share(n, INTRO.wind), n === INTRO.flip ? 0.75 : 0);
   const list = [{ width: W, amp: 0, speed: 0, cycle: 1, phase: 0, dir: 1, mix: 0, dwell: 0, wind: 0, flip: 0, fphase: 0, saw: null, crumble: 0, blink: null }];
   for (let i = 1; i <= floors; i++) {
-    const width = Math.max(52, R(0.9, 1.1) * lerp(124, 66, d));
-    const speed = R(0.8, 1.2) * lerp(0.9, 2.7, d);
+    // opt.ramp = [a, b, e]: 週のレベルだけ。階 i を「レベル k の足場」として作り、k を a から b へ徐々に上げる（前半はふつう、上ほど難しい）。
+    // e は上がり方の曲がり（1 でまっすぐ、1 より小さいと早めに難しくなる）。指定がなければ k = n で、ふだんのレベルは前と同じ
+    const k = opt.ramp ? Math.round(lerp(opt.ramp[0], opt.ramp[1], ((i - 1) / Math.max(1, floors - 1)) ** (opt.ramp[2] ?? 1))) : n;
+    const dk = opt.ramp ? 1 - Math.exp(-(k - 1) / 28) : d;
+    const windK = opt.ramp ? Math.max(share(k, INTRO.wind), k === INTRO.flip ? 0.75 : 0) : windP;
+    const width = Math.max(52, R(0.9, 1.1) * lerp(124, 66, dk));
+    const speed = R(0.8, 1.2) * lerp(0.9, 2.7, dk);
     const amp = (W - width) / 2 - 10;
-    const dwell = Math.round(R(0, lerp(24, 8, d)));
+    const dwell = Math.round(R(0, lerp(24, 8, dk)));
     const move = (2 * amp) / speed;
     const cycle = Math.max(2, Math.round(2 * (move + dwell)));
     const phase = rand(), dir = rand() < 0.5 ? -1 : 1, mix = rand();
-    const wind = rand() < windP ? (rand() < 0.5 ? -1 : 1) * R(0.25, lerp(0.4, 0.75, d)) : 0;
-    const flip = wind && rand() < share(n, INTRO.flip) ? Math.round(R(100, 200)) : 0;
+    const wind = rand() < windK ? (rand() < 0.5 ? -1 : 1) * R(0.25, lerp(0.4, 0.75, dk)) : 0;
+    const flip = wind && rand() < share(k, INTRO.flip) ? Math.round(R(100, 200)) : 0;
     const fphase = rand();
-    const saw = rand() < share(n, INTRO.saw) ? { r: R(9, lerp(12, 17, d)), speed: R(0.8, 1.2) * lerp(1.2, 3, d), phase: rand() } : null;
-    const crumble = i < floors && rand() < share(n, INTRO.crumble) ? Math.round(R(0.9, 1.1) * lerp(150, 80, d)) : 0;
-    const blink = rand() < share(n, INTRO.blink) ? { period: Math.round(R(90, 150)), duty: R(0.6, 0.72), phase: rand() } : null;
+    const saw = rand() < share(k, INTRO.saw) ? { r: R(9, lerp(12, 17, dk)), speed: R(0.8, 1.2) * lerp(1.2, 3, dk), phase: rand() } : null;
+    const crumble = i < floors && rand() < share(k, INTRO.crumble) ? Math.round(R(0.9, 1.1) * lerp(150, 80, dk)) : 0;
+    const blink = rand() < share(k, INTRO.blink) ? { period: Math.round(R(90, 150)), duty: R(0.6, 0.72), phase: rand() } : null;
     list.push({ width, amp, speed, cycle, phase, dir, mix, dwell, wind, flip, fphase, saw, crumble, blink });
   }
   return { n, v, floors, limit: floors * 360, list };
@@ -302,20 +307,21 @@ function late(st, s, segs) {
 
 /**
  * 入力の列でレベルを最初から動かす。空中の間の入力は無視する。
- * 返り値: { cleared, floor（最後に立っていた階）, ticks, reason: 'saw'|'ground'|'time'|'quit'|null }
- * 失敗のときの ticks は終わった tick（通しのタイムに足す）
+ * 返り値: { cleared, floor（最後に立っていた階）, top（その挑戦でいちばん上に立った階）, ticks, reason: 'saw'|'ground'|'time'|'quit'|null }
+ * 失敗のときの ticks は終わった tick（通しのタイムに足す）。足場を外して下の階に落ちることがあるので、top は floor より上のことがある
  */
 export function simulate(st, taps) {
-  let s = startState();
+  let s = startState(), top = 0;
   for (const p of taps) {
     if (!Array.isArray(p)) continue;
     const [tap, h] = p;
     if (!Number.isInteger(tap) || tap < s.t || !Number.isInteger(h) || h < 1 || h > TMAX) continue;
+    top = Math.max(top, s.f);
     const r = advance(st, s, tap, h);
-    if (r.end) return r.end;
+    if (r.end) return { ...r.end, top: Math.max(top, r.s.f, r.end.floor) };
     s = r.s;
   }
-  return { cleared: false, floor: s.f, ticks: s.t, reason: 'quit' };
+  return { cleared: false, floor: s.f, top: Math.max(top, s.f), ticks: s.t, reason: 'quit' };
 }
 
 /**
