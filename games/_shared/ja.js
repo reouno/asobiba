@@ -320,7 +320,6 @@ const DICT = {
   'The tower': '塔',
   Machine: '機械',
   Highest: 'いちばん上',
-  'Nobody yet': 'まだだれもいない',
   'Not started': 'まだ登っていない',
   'Held by the machine': '機械が来た',
   'The machine is here': '機械がここまで来ている',
@@ -475,7 +474,7 @@ const PATTERNS = [
   [/^Cleared in ([\d:.]+) s\.$/, (m) => m[1] + '秒でクリア。'],
   // Uncleared の塔
   [/^Everyone climbs the same tower, ten floors at a time\. The first to reach a floor gets their name on it\. A machine climbs up from below, one floor every (\d+) hours, and wipes the names on every floor it reaches\.$/,
-    (m) => '全員で同じ塔を10階ずつ登る。最初にその階に届いた人の名前が付く。下から機械が' + m[1] + '時間に1階ずつ登ってきて、届いた階の名前を消していく。'],
+    (m) => '全員で同じ塔を10階ずつ登る。その階に最初に届くと名前が付く。下から機械が' + m[1] + '時間に1階ずつ登ってきて、届いた階の名前を消していく。'],
   [/^Starts climbing in (?:(\d+) h )?(\d+) min$/, (m) => 'あと' + (m[1] ? m[1] + '時間' : '') + m[2] + '分で登り始める'],
   [/^Floor (\d+) \(next floor in (?:(\d+) h )?(\d+) min\)$/, (m) => m[1] + '階（次の階まで' + (m[2] ? m[2] + '時間' : '') + m[3] + '分）'],
   [/^Floor (\d+) \(Player #(\d+)\)$/, (m) => m[1] + '階（プレイヤー #' + m[2] + '）'],

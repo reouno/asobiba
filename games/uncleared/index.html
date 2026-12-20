@@ -249,7 +249,7 @@ function renderTower() {
   const add = (k, v) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; box.append(dt, dd); };
   const now = Date.now();
   add('Machine', now < Date.parse(T.start) ? `Starts climbing in ${wait(Date.parse(T.start) - now)}` : `Floor ${T.machine} (next floor in ${wait(T.nextMachineAt - now)})`);
-  add('Highest', T.top ? `Floor ${T.top.floor} (${T.top.by})` : 'Nobody yet');
+  add('Highest', T.top ? `Floor ${T.top.floor} (${T.top.by})` : 'No names yet');
   add('You', T.me && T.me.top ? `Floor ${T.me.top}` : 'Not started');
   const next = T.me ? T.me.next : 0;
   $('twGo').textContent = `Climb ${twRange(next)}`;
@@ -1038,7 +1038,7 @@ function draw() {
   // 揺れ（地面や丸ノコで終わったとき）。上の数字の帯は揺らさない
   if (NEW) { const [ox, oy] = shakeOffset(X, t); g.translate(ox, oy); }
   const lo = Math.max(0, Math.floor((r.cam - 200) / GAP)), hi = Math.min(st.floors, Math.ceil((r.cam + H) / GAP));
-  // 塔: だれかが落ちた所に墨の跡。機械がこの区切りまで来ていれば、その高さに朱の線（文字は出さない。CANON 論理14・U9）
+  // 塔: だれかが落ちた所に墨の跡。機械がこの区切りまで来ていれば、その高さに墨の線（文字は出さない。CANON 論理14・U9）
   if (r.tw != null) {
     for (const [mx, my] of r.marks) {
       const yy = sy(my * GAP) - PR;
@@ -1048,7 +1048,7 @@ function draw() {
     const mf = twData ? twData.machine - r.tw * 10 : 0;
     if (mf > 0) {
       const yy = sy(Math.min(mf, st.floors) * GAP) + 6;
-      g.fillStyle = `rgba(${C.shu3},.5)`; g.fillRect(0, yy, W, 3);
+      g.fillStyle = `rgba(${C.ink3},.55)`; g.fillRect(0, yy, W, 3);
     }
   }
   for (let i = lo; i <= hi; i++) {
