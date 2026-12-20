@@ -44,7 +44,7 @@ const wkSt = new Map();
 function wkOf(id) {
   const l = typeof id === 'string' ? WEEK_LV.get(id) : null;
   if (!l) return null;
-  if (!wkSt.has(id)) wkSt.set(id, level(l.n, l.v, { floors: l.floors }));
+  if (!wkSt.has(id)) wkSt.set(id, level(l.n, l.v, { floors: l.floors, ramp: l.ramp }));
   return { l, st: wkSt.get(id) };
 }
 const thisWeek = (now) => WEEKLY.weeks.filter((w) => Date.parse(w.opens) <= now).pop() || null;
@@ -269,8 +269,12 @@ export class StageLab extends DurableObject {
       if (me != null) mine[b] = this.one('SELECT ticks FROM wk_best WHERE player = ? AND level = ? AND board = ?', me, l.id, b).ticks ?? null;
     }
     const t = this.one(`SELECT COUNT(*) n, COUNT(DISTINCT player) p, COALESCE(SUM(cleared), 0) c FROM wk_attempts WHERE level = ? AND board = 'play'`, l.id);
+    // 届いた階（「遊んだ」の順位表）。いちばん上に先に届いた人と、自分のいちばん上。初クリアの前に、どこまで来ているかを見せる
+    const hi = this.one(`SELECT player, floor FROM wk_attempts WHERE level = ? AND board = 'play' ORDER BY floor DESC, at LIMIT 1`, l.id);
+    const reach = { top: hi.floor ? { floor: hi.floor, by: name(hi.player) } : null,
+      mine: me != null ? this.one(`SELECT MAX(floor) f FROM wk_attempts WHERE level = ? AND board = 'play' AND player = ?`, l.id, me).f ?? null : null };
     // ボットのタイムは「遊んだ」の初クリアが出てから
-    return { id: l.id, floors: l.floors, tries: t.n, players: t.p, clears: t.c, first, best, mine, bot: first.play ? { ticks: l.bot.ticks } : null };
+    return { id: l.id, floors: l.floors, tries: t.n, players: t.p, clears: t.c, first, best, mine, reach, bot: first.play ? { ticks: l.bot.ticks } : null };
   }
 
   async week(request, url, now) {

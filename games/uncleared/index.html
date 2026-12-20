@@ -153,7 +153,7 @@ let data = null; // /list の返事
 let WK = null, wkData = null;
 const wkSt = new Map();
 function wkStOf(id) {
-  if (!wkSt.has(id)) { const l = WK.weeks.flatMap((w) => w.levels).find((x) => x.id === id); wkSt.set(id, level(l.n, l.v, { floors: l.floors })); }
+  if (!wkSt.has(id)) { const l = WK.weeks.flatMap((w) => w.levels).find((x) => x.id === id); wkSt.set(id, level(l.n, l.v, { floors: l.floors, ramp: l.ramp })); }
   return wkSt.get(id);
 }
 // 「1a」→「Week 1 · A」
@@ -237,8 +237,9 @@ function renderWeek() {
     const sub = document.createElement('small');
     const f = l.first.play;
     [`${l.floors} floors`, l.players === 1 ? '1 player tried' : `${l.players} players tried`,
-      f ? `First clear ${f.by} (${fmt(f.ticks, true)})` : 'Not cleared yet',
-      l.mine.play != null ? `You ${fmt(l.mine.play, true)}` : '']
+      // 初クリアの前は、いちばん上に届いた階と自分の階（どこまで来ているか）
+      f ? `First clear ${f.by} (${fmt(f.ticks, true)})` : l.reach && l.reach.top ? `Highest floor ${l.reach.top.floor} (${l.reach.top.by})` : 'Not cleared yet',
+      l.mine.play != null ? `You ${fmt(l.mine.play, true)}` : !f && l.reach && l.reach.mine ? `You: floor ${l.reach.mine}` : '']
       .filter(Boolean).forEach((x, i) => { if (i) sub.append(' · '); const sp = document.createElement('span'); sp.textContent = x; sub.append(sp); });
     left.append(nm, sub);
     const chip = document.createElement('span');
@@ -605,6 +606,10 @@ function weekResult(r, rep, won, add, btn) {
     if (rep.prev != null) add('Your best', fmt(rep.prev, true));
   }
   if (f) add('First clear', `${fmt(f.ticks, true)} (${f.by})`);
+  else if (l.reach && l.reach.top) {
+    add('Highest floor', `Floor ${l.reach.top.floor} of ${l.floors} (${l.reach.top.by})`);
+    if (l.reach.mine) add('Your highest floor', `Floor ${l.reach.mine} of ${l.floors}`);
+  }
   if (l.best.play && (!f || l.best.play.ticks < f.ticks)) add('Record', `${fmt(l.best.play.ticks, true)} (${l.best.play.by})`);
   add('Bot', l.bot ? fmt(l.bot.ticks, true) : 'Shown after the first clear');
   add('Tries so far', String(l.tries));
