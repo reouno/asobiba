@@ -377,7 +377,8 @@ export class StageLab extends DurableObject {
   /** 塔の様子。区切りは、0 から「いちばん上の区切り・自分の区切り・機械の区切り」の先 1 つまで */
   twState(num, now) {
     const machine = machineFloor(now);
-    const hi = this.one('SELECT floor, player FROM tw_first ORDER BY floor DESC LIMIT 1');
+    // いちばん上も、機械が来ていない階だけ（機械が来た階の名前は出さない）
+    const hi = this.one('SELECT floor, player FROM tw_first WHERE floor > ? ORDER BY floor DESC LIMIT 1', machine);
     const me = num != null ? this.twMe(num) : null;
     const upTo = Math.min(TOWER.sections.length - 1, Math.max(Math.floor((hi.floor || 0) / TW_FLOORS), me ? me.next : 0, Math.floor(machine / TW_FLOORS)) + 1);
     // 名前: 機械より上の階だけ。区切りごとに、人と階の範囲にまとめる
