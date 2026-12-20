@@ -307,20 +307,21 @@ function late(st, s, segs) {
 
 /**
  * 入力の列でレベルを最初から動かす。空中の間の入力は無視する。
- * 返り値: { cleared, floor（最後に立っていた階）, ticks, reason: 'saw'|'ground'|'time'|'quit'|null }
- * 失敗のときの ticks は終わった tick（通しのタイムに足す）
+ * 返り値: { cleared, floor（最後に立っていた階）, top（その挑戦でいちばん上に立った階）, ticks, reason: 'saw'|'ground'|'time'|'quit'|null }
+ * 失敗のときの ticks は終わった tick（通しのタイムに足す）。足場を外して下の階に落ちることがあるので、top は floor より上のことがある
  */
 export function simulate(st, taps) {
-  let s = startState();
+  let s = startState(), top = 0;
   for (const p of taps) {
     if (!Array.isArray(p)) continue;
     const [tap, h] = p;
     if (!Number.isInteger(tap) || tap < s.t || !Number.isInteger(h) || h < 1 || h > TMAX) continue;
+    top = Math.max(top, s.f);
     const r = advance(st, s, tap, h);
-    if (r.end) return r.end;
+    if (r.end) return { ...r.end, top: Math.max(top, r.s.f, r.end.floor) };
     s = r.s;
   }
-  return { cleared: false, floor: s.f, ticks: s.t, reason: 'quit' };
+  return { cleared: false, floor: s.f, top: Math.max(top, s.f), ticks: s.t, reason: 'quit' };
 }
 
 /**

@@ -120,6 +120,8 @@ export class StageLab extends DurableObject {
       cleared INTEGER, floor INTEGER, reason TEXT, ticks INTEGER, at INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS wk_attempts_level ON wk_attempts (level, board)');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wk_best (player INTEGER, level TEXT, board TEXT, ticks INTEGER, taps TEXT, at INTEGER, PRIMARY KEY (player, level, board))`);
+    // いちばん上に立った階（2026-12-20 に足した。それより前の挑戦は floor で代える）
+    if (!this.sql.exec('PRAGMA table_info(wk_attempts)').toArray().some((c) => c.name === 'top')) this.sql.exec('ALTER TABLE wk_attempts ADD COLUMN top INTEGER');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wk_first (level TEXT, board TEXT, player INTEGER, ticks INTEGER, taps TEXT, at INTEGER, PRIMARY KEY (level, board))`);
   }
 
@@ -272,9 +274,10 @@ export class StageLab extends DurableObject {
     // 届いた階（「遊んだ」の順位表）。いちばん上に先に届いた人と、自分のいちばん上。初クリアの前に、どこまで来ているかを見せる。
     // 数え方はゲームの画面の「Floor x / N」と同じ（目指していた階 = 立っていた階 + 1。スタートで落ちたら 1）
     const shown = (f) => (f == null ? null : Math.min(f + 1, l.floors));
-    const hi = this.one(`SELECT player, floor FROM wk_attempts WHERE level = ? AND board = 'play' ORDER BY floor DESC, at LIMIT 1`, l.id);
-    const reach = { top: hi.floor != null ? { floor: shown(hi.floor), by: name(hi.player) } : null,
-      mine: me != null ? shown(this.one(`SELECT MAX(floor) f FROM wk_attempts WHERE level = ? AND board = 'play' AND player = ?`, l.id, me).f) : null };
+    // いちばん上に立った階（top）で数える。挑戦の終わりの階（floor）は、下に落ちたあとのことがあるので使わない
+    const hi = this.one(`SELECT player, COALESCE(top, floor) f FROM wk_attempts WHERE level = ? AND board = 'play' ORDER BY COALESCE(top, floor) DESC, at LIMIT 1`, l.id);
+    const reach = { top: hi.f != null ? { floor: shown(hi.f), by: name(hi.player) } : null,
+      mine: me != null ? shown(this.one(`SELECT MAX(COALESCE(top, floor)) f FROM wk_attempts WHERE level = ? AND board = 'play' AND player = ?`, l.id, me).f) : null };
     // ボットのタイムは「遊んだ」の初クリアが出てから
     return { id: l.id, floors: l.floors, tries: t.n, players: t.p, clears: t.c, first, best, mine, reach, bot: first.play ? { ticks: l.bot.ticks } : null };
   }
@@ -302,8 +305,8 @@ export class StageLab extends DurableObject {
       // （クリアでなくても、届いた階の順位に載るので）
       if (b.board === 'play' && now - (p.last_at || 0) < res.ticks * (1000 / 60) * 0.7) return json({ error: 'too fast' }, 429);
       this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
-      this.sql.exec('INSERT INTO wk_attempts (player, level, board, cleared, floor, reason, ticks, at) VALUES (?,?,?,?,?,?,?,?)',
-        p.num, w.l.id, b.board, res.cleared ? 1 : 0, res.floor, res.reason, res.ticks, now);
+      this.sql.exec('INSERT INTO wk_attempts (player, level, board, cleared, floor, top, reason, ticks, at) VALUES (?,?,?,?,?,?,?,?,?)',
+        p.num, w.l.id, b.board, res.cleared ? 1 : 0, res.floor, res.top, res.reason, res.ticks, now);
       let firstClear = false, prev = null, record = false;
       if (res.cleared) {
         const before = this.one('SELECT ticks FROM wk_best WHERE level = ? AND board = ? ORDER BY ticks LIMIT 1', w.l.id, b.board).ticks || null;
