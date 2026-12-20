@@ -26,7 +26,7 @@ if (!html.includes(sdk) || !html.includes('<script src="../_shared/fx.js"></scri
 html = html.replace(sdk, `<script>window.UNCLEARED_HOME = ${JSON.stringify(u.origin)}; window.UNCLEARED_SRC = ${JSON.stringify(src)};</script>\n` + sdk)
   .replaceAll('../_sdk/', './_sdk/').replaceAll('../_shared/', './_shared/');
 writeFileSync(join(work, 'index.html'), html);
-for (const f of ['sim.js', 'levels.json']) copyFileSync(join(game, f), join(work, f));
+for (const f of ['sim.js', 'levels.json', 'weekly.json']) copyFileSync(join(game, f), join(work, f));
 copyFileSync(join(root, 'games/_sdk/portal-sdk.js'), join(work, '_sdk/portal-sdk.js'));
 for (const f of ['fx.js', 'ja.js', 'look.js', 'bot-game.css']) copyFileSync(join(root, 'games/_shared', f), join(work, '_shared', f));
 mkdirSync(join(work, '_shared/fonts'));

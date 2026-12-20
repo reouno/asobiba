@@ -59,11 +59,14 @@ function share(n, start) {
  * レベル n（1 から）。v は同じ n の作り直しの番号（自動チェックに通らなかったとき増やす）。
  * 返り値 st: { n, floors, limit, list: [階 0..floors] }
  */
-export function level(n, v = 0) {
+export function level(n, v = 0, opt = {}) {
   const rand = rng(Math.imul(n, 2654435761) ^ Math.imul(v + 1, 40503) ^ 0x51ed);
   const R = (a, b) => a + (b - a) * rand();
   const d = 1 - Math.exp(-(n - 1) / 28); // 難しさ 0（レベル1）→ 0.5（20）→ 1 に近づく
-  const floors = Math.min(16, 7 + Math.floor((n - 1) / 4) + Math.floor(rand() * 2));
+  // opt.floors: 週のレベル（weekly.json）だけが使う。乱数を引く順は変えないので、ふだんのレベルは前と同じになる。
+  // 崩れた階をビットで持つので 30 階まで
+  const usual = Math.min(16, 7 + Math.floor((n - 1) / 4) + Math.floor(rand() * 2));
+  const floors = opt.floors ? Math.min(30, opt.floors) : usual;
   const windP = Math.max(share(n, INTRO.wind), n === INTRO.flip ? 0.75 : 0);
   const list = [{ width: W, amp: 0, speed: 0, cycle: 1, phase: 0, dir: 1, mix: 0, dwell: 0, wind: 0, flip: 0, fphase: 0, saw: null, crumble: 0, blink: null }];
   for (let i = 1; i <= floors; i++) {

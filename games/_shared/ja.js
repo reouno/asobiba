@@ -292,6 +292,27 @@ const DICT = {
   'Dotted platforms come and go. Land when they are solid.': '点線の足場は消えたり出たりする。実線のときに着地して。',
   'Platforms dripping ink fall if you stay on them too long.': '墨がこぼれている足場は、長く乗っていると落ちる。',
   'Faint platforms come and go. Land when they are dark.': '薄い足場は消えたり出たりする。濃いときに着地して。',
+  // 週のレベル
+  'This week': '今週',
+  'New hard levels open for everyone at the same time. Be the first to clear one and your name stays on it. The bot has cleared each level. Its time is shown once someone clears it on this page.':
+    '難しい新しいレベルが、全員に同じ時刻に開く。最初にクリアすると、そのレベルに名前が残る。botはどのレベルもクリアしている。botのタイムは、だれかがこのページでクリアしたら見せる。',
+  'Send inputs from your own tools': '自分の道具で作った入力を送る',
+  "The physics is public and fixed (sim.js). Inputs sent here go on their own board, with their own first clear. Paste one level's inputs as [[tick, hold], ...].":
+    '物理は公開していて変わらない（sim.js）。ここから送った入力は別の順位表に載り、初クリアもそちらで数える。1レベル分の入力を [[tick, hold], ...] の形で貼る。',
+  'Send inputs': '入力を送る',
+  Level: 'レベル',
+  Inputs: '入力',
+  'Sending…': '送っている…',
+  'That is not a list of [tick, hold] pairs.': '[tick, hold] の組の並びになっていない。',
+  "Couldn't send. The server didn't answer.": '送れなかった。サーバーから返事がない。',
+  'Not cleared yet': 'まだだれもクリアしていない',
+  '1 player tried': '1人が挑んだ',
+  'Nobody has cleared this level yet.': 'このレベルはまだだれもクリアしていない。',
+  'First clear': '初クリア',
+  'Shown after the first clear': '初クリアのあとに見せる',
+  'Tries so far': 'これまでの挑戦',
+  'Bot time after first clear': 'botのタイムは初クリアのあと',
+  "First clear. Your name stays on this level, and the bot's time is now shown.": '初クリア。このレベルに名前が残る。botのタイムも見られるようになった。',
 
   // ---- Oversteer（試作。一覧に出さない） ----
   'Oversteer game': 'Oversteer のゲーム画面',
@@ -424,6 +445,17 @@ const PATTERNS = [
   [/^(.+?)( · swatter| · swatted)?( CPU)?$/, (m) => (m[2] || m[3] || m[1] === 'You' ? keep(m[1]) + (m[2] === ' · swatter' ? '・ハエたたき' : m[2] ? '・撃沈' : '') + (m[3] ? '  CPU' : '') : null)],
   // Oversteer
   [/^A bot has driven all (\d+) levels\.$/, (m) => 'botは' + m[1] + 'レベルを全部走りきった。'],
+  // Uncleared の週のレベル
+  [/^Week (\d+)$/, (m) => '第' + m[1] + '週'],
+  [/^Week (\d+) · ([A-Z])$/, (m) => '第' + m[1] + '週・' + m[2]],
+  [/^Week (\d+) · ([A-Z]) · Floor (\d+) \/ (\d+)$/, (m) => '第' + m[1] + '週・' + m[2] + '・' + m[3] + ' / ' + m[4] + '階'],
+  [/^Week (\d+) · ([A-Z]): ([\d:.]+) s$/, (m) => '第' + m[1] + '週・' + m[2] + ': ' + m[3] + '秒'],
+  [/^(\d+) floors$/, (m) => m[1] + '階'],
+  [/^(\d+) players tried$/, (m) => m[1] + '人が挑んだ'],
+  [/^First clear Player #(\d+) \(([\d:.]+) s\)$/, (m) => '初クリア プレイヤー #' + m[1] + '（' + m[2] + '秒）'],
+  [/^Cleared in ([\d:.]+) s\. First clear on the inputs board\.$/, (m) => m[1] + '秒でクリア。入力の順位表で初クリア。'],
+  [/^Cleared in ([\d:.]+) s\.$/, (m) => m[1] + '秒でクリア。'],
+  [/^Not cleared\. Stopped on floor (\d+) of (\d+)\.$/, (m) => 'クリアできなかった。全' + m[2] + '階の' + m[1] + '階で止まった。'],
   // Uncleared
   [/^Player #(\d+)$/, (m) => 'プレイヤー #' + m[1]],
   [/^You are Player #(\d+)\.$/, (m) => 'あなたは プレイヤー #' + m[1] + '。'],
