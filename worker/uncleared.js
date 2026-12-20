@@ -15,6 +15,12 @@
  *   POST /api/uncleared/week/attempt { player, id, taps, board }  board: 'play'（ゲームの画面で遊んだ）か 'input'（入力を送った）
  *   GET  /api/uncleared/week/replay?id=<id>&what=<first-play|first-input|bot|mine>&player=<id>  再生用の入力
  *     2つの順位表は、記録がどこから来たかの申告で分けているだけ。「遊んだ」が人の手だとは示せない（CANON B10、論理13）
+ *   塔（CANON 論理14。games/uncleared/tower.json）: 全員で1本の塔を10階ずつの区切りで登る。各階に最初に届いた人の名前が付き、
+ *   落ちた所が墨の跡として残る。機械は暦の時間で下から登り、追いついた階の名前は出さなくなる。
+ *   GET  /api/uncleared/tower?player=<id>                塔の様子（機械の高さ、いちばん上、自分の区切り、区切りごとの名前とタイム）
+ *   POST /api/uncleared/tower/attempt { player, c, taps } 区切り c の挑戦1回
+ *   GET  /api/uncleared/tower/marks?c=<区切り>            区切りの落ちた跡（新しい順に最大 200）
+ *   GET  /api/uncleared/tower/ghost?player=<id>&c=<区切り> 自分の最速の手順
  *
  *   ほかのサイト（CrazyGames、itch.io、Newgrounds）に置いたゲームからの読み書きは、OFFSITE のホストだけ受ける（CORS）
  *
@@ -23,9 +29,10 @@
  *   前の決まりのタイムとは比べられないため。開いたレベル（どこまで遊べるか）だけは前の記録からも引き継ぐ。
  */
 import { DurableObject } from 'cloudflare:workers';
-import { level, simulate, validTaps, runTime, RUN_LEVELS } from '../games/uncleared/sim.js';
+import { level, simulate, validTaps, runTime, trace, tracePos, RUN_LEVELS } from '../games/uncleared/sim.js';
 import LEVELS from '../games/uncleared/levels.json';
 import WEEKLY from '../games/uncleared/weekly.json';
+import TOWER from '../games/uncleared/tower.json';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const ID = /^[a-z0-9]{16,40}$/;
@@ -49,6 +56,17 @@ function wkOf(id) {
 }
 const thisWeek = (now) => WEEKLY.weeks.filter((w) => Date.parse(w.opens) <= now).pop() || null;
 const BOARDS = ['play', 'input'];
+// 塔
+const TW_FLOORS = TOWER.floors, TW_START = Date.parse(TOWER.start), TW_PER = TOWER.hoursPerFloor * 3600 * 1000;
+const twSt = new Map();
+function twOf(c) {
+  const sec = Number.isInteger(c) ? TOWER.sections[c] : null;
+  if (!sec) return null;
+  if (!twSt.has(c)) twSt.set(c, level(sec.n, sec.v, { floors: sec.floors, ramp: sec.ramp }));
+  return { sec, st: twSt.get(c) };
+}
+/** 機械がいる階（この階まで、名前を出さない）。暦の時間で登る。塔の上より先には行かない */
+const machineFloor = (now) => Math.max(0, Math.min(TOWER.sections.length * TW_FLOORS, Math.floor((now - TW_START) / TW_PER)));
 // 動きの決まりの版。1 = 作りものの跳び上がり、2 = 押している間の力と重力、3 = 地面に落ちたら終わり（どちらも 2026-12-18）
 const RULES = 3;
 const RECORD_TABLES = ['lv_attempts', 'lv_best', 'lv_runs'];
@@ -122,6 +140,12 @@ export class StageLab extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wk_best (player INTEGER, level TEXT, board TEXT, ticks INTEGER, taps TEXT, at INTEGER, PRIMARY KEY (player, level, board))`);
     // いちばん上に立った階（2026-12-20 に足した。それより前の挑戦は floor で代える）
     if (!this.sql.exec('PRAGMA table_info(wk_attempts)').toArray().some((c) => c.name === 'top')) this.sql.exec('ALTER TABLE wk_attempts ADD COLUMN top INTEGER');
+    // 塔（2026-12-20〜）。floor は塔全体の階（区切り c の i 階 = c*10+i）
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS tw_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER, c INTEGER, cleared INTEGER,
+      top INTEGER, reason TEXT, ticks INTEGER, mx REAL, my REAL, at INTEGER)`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS tw_attempts_c ON tw_attempts (c, id)');
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS tw_first (floor INTEGER PRIMARY KEY, player INTEGER, at INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS tw_best (player INTEGER, c INTEGER, ticks INTEGER, taps TEXT, at INTEGER, PRIMARY KEY (player, c))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wk_first (level TEXT, board TEXT, player INTEGER, ticks INTEGER, taps TEXT, at INTEGER, PRIMARY KEY (level, board))`);
   }
 
@@ -257,6 +281,7 @@ export class StageLab extends DurableObject {
     }
     if (request.method === 'GET' && url.pathname === '/stats') return json(this.stats());
     if (url.pathname.startsWith('/week')) return this.week(request, url, now);
+    if (url.pathname.startsWith('/tower')) return this.tower(request, url, now);
     return json({ error: 'not found' }, 404);
   }
 
@@ -339,6 +364,102 @@ export class StageLab extends DurableObject {
         return json(r && r.taps ? { ticks: r.ticks, taps: JSON.parse(r.taps) } : { none: true });
       }
       return json({ error: 'bad query' }, 400);
+    }
+    return json({ error: 'not found' }, 404);
+  }
+
+  /** 塔で、その人がクリアした区切りの次（そこから登る）と、届いたいちばん上の階 */
+  twMe(num) {
+    const cl = this.one('SELECT MAX(c) c FROM tw_attempts WHERE player = ? AND cleared = 1', num).c;
+    const top = this.one('SELECT MAX(c * ? + top) f FROM tw_attempts WHERE player = ?', TW_FLOORS, num).f;
+    return { next: Math.min(TOWER.sections.length - 1, cl == null ? 0 : cl + 1), top: top ?? 0 };
+  }
+  /** 塔の様子。区切りは、0 から「いちばん上の区切り・自分の区切り・機械の区切り」の先 1 つまで */
+  twState(num, now) {
+    const machine = machineFloor(now);
+    const hi = this.one('SELECT floor, player FROM tw_first ORDER BY floor DESC LIMIT 1');
+    const me = num != null ? this.twMe(num) : null;
+    const upTo = Math.min(TOWER.sections.length - 1, Math.max(Math.floor((hi.floor || 0) / TW_FLOORS), me ? me.next : 0, Math.floor(machine / TW_FLOORS)) + 1);
+    // 名前: 機械より上の階だけ。区切りごとに、人と階の範囲にまとめる
+    const names = this.sql.exec('SELECT floor, player FROM tw_first WHERE floor > ? AND floor <= ? ORDER BY floor', machine, (upTo + 1) * TW_FLOORS).toArray();
+    const sections = [];
+    for (let c = 0; c <= upTo; c++) {
+      const lo = c * TW_FLOORS + 1, hiF = (c + 1) * TW_FLOORS;
+      const runs = [];
+      for (const r of names) {
+        if (r.floor < lo || r.floor > hiF) continue;
+        const last = runs[runs.length - 1];
+        if (last && last.by === name(r.player) && last.to === r.floor - 1) last.to = r.floor; else runs.push({ from: r.floor, to: r.floor, by: name(r.player) });
+      }
+      const b = this.one('SELECT player, ticks FROM tw_best WHERE c = ? ORDER BY ticks, at LIMIT 1', c);
+      const t = this.one('SELECT COUNT(*) n, COUNT(DISTINCT player) p FROM tw_attempts WHERE c = ?', c);
+      sections.push({ c, from: lo, to: hiF, held: machine >= hiF ? 'all' : machine >= lo ? 'part' : null, names: runs,
+        best: b.ticks ? { ticks: b.ticks, by: name(b.player) } : null,
+        mine: num != null ? this.one('SELECT ticks FROM tw_best WHERE player = ? AND c = ?', num, c).ticks ?? null : null, tries: t.n, players: t.p });
+    }
+    return { start: TOWER.start, hoursPerFloor: TOWER.hoursPerFloor, machine, nextMachineAt: TW_START + (machine + 1) * TW_PER,
+      top: hi.floor ? { floor: hi.floor, by: name(hi.player) } : null, me, sections, floors: TOWER.sections.length * TW_FLOORS };
+  }
+
+  async tower(request, url, now) {
+    if (request.method === 'GET' && url.pathname === '/tower') {
+      const id = url.searchParams.get('player') || '';
+      if (!ID.test(id)) return json({ error: 'bad player' }, 400);
+      const p = this.player(id, now);
+      this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
+      return json({ ...this.twState(p.num, now), name: name(p.num) });
+    }
+    if (request.method === 'POST' && url.pathname === '/tower/attempt') {
+      let b; try { b = await request.json(); } catch (e) { return json({ error: 'bad body' }, 400); }
+      if (!b || !ID.test(b.player || '') || !validTaps(b.taps)) return json({ error: 'bad body' }, 400);
+      const w = twOf(b.c);
+      if (!w) return json({ error: 'no section' }, 404);
+      const p = this.player(b.player, now);
+      // 登れるのは、クリアした区切りの次まで（飛ばして上には行けない）
+      if (b.c > this.twMe(p.num).next) return json({ error: 'locked' }, 403);
+      const res = simulate(w.st, b.taps);
+      // そのプレイにかかる時間も経っていない挑戦は受けない（名前が付くので、クリアでなくても）
+      if (now - (p.last_at || 0) < res.ticks * (1000 / 60) * 0.7) return json({ error: 'too fast' }, 429);
+      this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
+      // 落ちた跡: 丸ノコと時間切れは終わった所、地面に落ちたときは最後に跳んだ所の少し上
+      let mx = null, my = null;
+      if (!res.cleared && res.reason !== 'quit') {
+        const segs = trace(w.st, b.taps), last = segs.filter((g) => g.k === 'air').pop();
+        if (res.reason === 'ground' && last) { mx = last.x0; my = last.y0 + 0.5; }
+        else { const q = tracePos(w.st, segs, res.ticks); if (q) { mx = q.x; my = q.y; } }
+      }
+      this.sql.exec('INSERT INTO tw_attempts (player, c, cleared, top, reason, ticks, mx, my, at) VALUES (?,?,?,?,?,?,?,?,?)',
+        p.num, b.c, res.cleared ? 1 : 0, res.top, res.reason, res.ticks, mx, my, now);
+      // 名前: この挑戦で立った階のうち、まだ名前のない階（機械より上だけ）
+      const machine = machineFloor(now), base = b.c * TW_FLOORS;
+      const named = [];
+      for (let i = 1; i <= res.top; i++) {
+        const f = base + i;
+        if (f <= machine) continue;
+        if (!this.one('SELECT 1 x FROM tw_first WHERE floor = ?', f).x) { this.sql.exec('INSERT INTO tw_first (floor, player, at) VALUES (?, ?, ?)', f, p.num, now); named.push(f); }
+      }
+      let prev = null, record = false;
+      if (res.cleared) {
+        const before = this.one('SELECT ticks FROM tw_best WHERE c = ? ORDER BY ticks LIMIT 1', b.c).ticks || null;
+        record = before == null || res.ticks < before;
+        prev = this.one('SELECT ticks FROM tw_best WHERE player = ? AND c = ?', p.num, b.c).ticks || null;
+        if (prev == null || res.ticks < prev) this.sql.exec(`INSERT INTO tw_best (player, c, ticks, taps, at) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(player, c) DO UPDATE SET ticks = excluded.ticks, taps = excluded.taps, at = excluded.at`, p.num, b.c, res.ticks, JSON.stringify(b.taps), now);
+      } else prev = this.one('SELECT ticks FROM tw_best WHERE player = ? AND c = ?', p.num, b.c).ticks || null;
+      return json({ result: res, c: b.c, named, prev, record, name: name(p.num), tower: this.twState(p.num, now) });
+    }
+    if (request.method === 'GET' && url.pathname === '/tower/marks') {
+      const c = Number(url.searchParams.get('c'));
+      if (!twOf(c)) return json({ error: 'no section' }, 404);
+      const marks = this.sql.exec('SELECT mx, my FROM tw_attempts WHERE c = ? AND mx IS NOT NULL ORDER BY id DESC LIMIT 200', c).toArray().map((r) => [Math.round(r.mx), Math.round(r.my * 100) / 100]);
+      return json({ marks });
+    }
+    if (request.method === 'GET' && url.pathname === '/tower/ghost') {
+      const id = url.searchParams.get('player') || '', c = Number(url.searchParams.get('c'));
+      if (!ID.test(id) || !twOf(c)) return json({ error: 'bad query' }, 400);
+      const p = this.sql.exec('SELECT num FROM players WHERE id = ?', id).toArray()[0];
+      const r = p && this.one('SELECT ticks, taps FROM tw_best WHERE player = ? AND c = ?', p.num, c);
+      return json({ mine: r && r.taps ? { ticks: r.ticks, taps: JSON.parse(r.taps) } : null });
     }
     return json({ error: 'not found' }, 404);
   }

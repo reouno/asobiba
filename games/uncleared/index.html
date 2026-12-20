@@ -28,6 +28,15 @@
   <p class="me" id="me"></p>
   <p class="err" id="err" hidden></p>
   <div id="body" hidden>
+    <div id="twBox" hidden>
+      <h2>The tower</h2>
+      <div class="runbox">
+        <p class="note" id="twNote"></p>
+        <dl class="times" id="twTimes"></dl>
+        <button class="btn primary" id="twGo"></button>
+        <div class="rows" id="twRows"></div>
+      </div>
+    </div>
     <div id="wkBox" hidden>
       <h2 id="wkHead">This week</h2>
       <div class="runbox">
@@ -156,6 +165,11 @@ function wkStOf(id) {
   if (!wkSt.has(id)) { const l = WK.weeks.flatMap((w) => w.levels).find((x) => x.id === id); wkSt.set(id, level(l.n, l.v, { floors: l.floors, ramp: l.ramp })); }
   return wkSt.get(id);
 }
+// 塔（CANON 論理14）。tower.json の区切りの種と、/tower の返事
+let TW = null, twData = null;
+const twSt = new Map();
+function twStOf(c) { if (!twSt.has(c)) { const s = TW.sections[c]; twSt.set(c, level(s.n, s.v, { floors: s.floors, ramp: s.ramp })); } return twSt.get(c); }
+const twRange = (c) => `floors ${c * 10 + 1}–${c * 10 + 10}`;
 // 「1a」→「Week 1 · A」
 const wkName = (id) => `Week ${parseInt(id, 10)} · ${id.replace(/^\d+/, '').toUpperCase()}`;
 const ghostMine = new Map(); // レベル → 自分の最速の手順
@@ -172,9 +186,11 @@ async function load() {
     // 週のレベルが読めなくても、ふだんのレベルは遊べるようにする。ほかのサイトに置いた版（HOME あり）では出さない（試用環境だけの試作）
     if (!HOME) {
       try {
+        if (!TW) TW = await (await fetch('tower.json')).json();
+        const t = await fetch(`${API}/tower?player=${ME}`, { cache: 'no-store' }); twData = t.ok ? await t.json() : null;
         if (!WK) WK = await (await fetch('weekly.json')).json();
         const w = await fetch(`${API}/week?player=${ME}`, { cache: 'no-store' }); wkData = w.ok ? await w.json() : null;
-      } catch (e) { wkData = null; }
+      } catch (e) { wkData = null; twData = null; }
     }
   } catch (e) {
     $('err').textContent = "Can't reach the server. Try again in a moment.";
@@ -215,11 +231,55 @@ function renderList() {
     b.addEventListener('click', () => startLevel(l.n));
     box.append(b);
   }
+  renderTower();
   renderWeek();
   $('more').textContent = `Clear a level to open the next one. The bot has cleared every level up to ${data.ai.levels}.`;
   const tot = data.totals;
   $('rate').hidden = !tot || !tot.attempts;
   if (tot && tot.attempts) $('rate').textContent = `Clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} of ${tot.attempts} tries cleared)`;
+}
+// 「1 h 20 min」「35 min」
+function wait(ms) { const m = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} min` : `${m} min`; }
+function renderTower() {
+  const T = twData;
+  $('twBox').hidden = !T;
+  if (!T) return;
+  $('twNote').textContent = `Everyone climbs the same tower, ten floors at a time. The first to reach a floor gets their name on it. A machine climbs up from below, one floor every ${T.hoursPerFloor} hours, and wipes the names on every floor it reaches.`;
+  const box = $('twTimes'); box.textContent = '';
+  const add = (k, v) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; box.append(dt, dd); };
+  const now = Date.now();
+  add('Machine', now < Date.parse(T.start) ? `Starts climbing in ${wait(Date.parse(T.start) - now)}` : `Floor ${T.machine} (next floor in ${wait(T.nextMachineAt - now)})`);
+  add('Highest', T.top ? `Floor ${T.top.floor} (${T.top.by})` : 'Nobody yet');
+  add('You', T.me && T.me.top ? `Floor ${T.me.top}` : 'Not started');
+  const next = T.me ? T.me.next : 0;
+  $('twGo').textContent = `Climb ${twRange(next)}`;
+  $('twGo').onclick = () => startTower(next);
+  const rows = $('twRows'); rows.textContent = '';
+  // 上から、いま登れる区切りまで（遊べるのは自分の区切りとその下。下の区切りはタイムを縮めるために遊べる）
+  for (const s of T.sections.slice().reverse().slice(0, 6)) {
+    const b = document.createElement('button');
+    b.className = 'row';
+    const left = document.createElement('span');
+    const nm = document.createElement('b');
+    nm.textContent = `Floors ${s.from}–${s.to}`;
+    const sub = document.createElement('small');
+    const parts = [];
+    if (s.held === 'all') parts.push('Held by the machine');
+    for (const n of s.names) parts.push(n.from === n.to ? `${n.by}: ${n.from}` : `${n.by}: ${n.from}–${n.to}`);
+    if (!parts.length) parts.push(s.held === 'part' ? 'The machine is here' : 'No names yet');
+    if (s.best) parts.push(`Record ${fmt(s.best.ticks, true)}`);
+    if (s.mine != null) parts.push(`You ${fmt(s.mine, true)}`);
+    parts.forEach((x, i) => { if (i) sub.append(' · '); const sp = document.createElement('span'); sp.textContent = x; sub.append(sp); });
+    left.append(nm, sub);
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    const open = s.c <= next;
+    chip.textContent = open ? 'Play' : 'Locked';
+    b.append(left, chip);
+    b.disabled = !open;
+    b.addEventListener('click', () => startTower(s.c));
+    rows.append(b);
+  }
 }
 function renderWeek() {
   const w = wkData && wkData.week;
@@ -309,6 +369,11 @@ function startLevel(n) {
   begin(n, COUNT);
   show();
 }
+function startTower(c) {
+  mode = 'level'; full = null;
+  begin(null, COUNT, null, c);
+  show();
+}
 function startWeek(id) {
   mode = 'level'; full = null;
   begin(null, COUNT, id);
@@ -324,20 +389,22 @@ function startRun() {
 // 始まりのカウントダウン。2・1 と数字だけを出し、0 になったら音と動きで始まりを知らせる（「スタート」の文字は出さない）
 const BEAT = 30, COUNT = BEAT * 2;
 /** レベル n の挑戦を1回始める。ready は動き出すまでの tick */
-function begin(n, ready, wk = null) {
-  const st = wk ? wkStOf(wk) : stOf(n);
+function begin(n, ready, wk = null, tw = null) {
+  const st = tw != null ? twStOf(tw) : wk ? wkStOf(wk) : stOf(n);
   // 週のレベルのボット: 「遊んだ」の初クリアが出るまで、時間も影も出さない
   const wl = wk && wkData && wkData.week ? wkData.week.levels.find((l) => l.id === wk) : null;
-  run = { n, wk, wl, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
+  run = { n, wk, wl, tw, marks: [], st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
     fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], trail: [], ahead: false, freeze: 0 } };
   pressing = false;
-  if (!wk) run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: P.bot3, label: 'Bot' });
+  // 塔では機械は後ろにいるので、ボットの影は出さない（CANON U7 の例外）。代わりに、この区切りで落ちた跡を出す
+  if (tw != null) addMarks(run, tw);
+  else if (!wk) run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: P.bot3, label: 'Bot' });
   else if (wl && wl.bot) addBot(run, wk);
   if (ready) FX.count(false);
   // 通しの途中（次のレベル、落ちたあと）は時計を止めないので、数えずに音と輪だけで始まりを知らせる
   else { run.go = true; FX.count(true); }
-  addMine(run, wk ? 'w:' + wk : n);
+  addMine(run, tw != null ? 't:' + tw : wk ? 'w:' + wk : n);
   if (mode === 'run' && n < RUN_LEVELS) loadMine(n + 1);
 }
 // 週のレベルのボットの走り（サーバーが、初クリアのあとだけ返す）
@@ -347,14 +414,22 @@ async function addBot(r, id) {
     if (j && j.taps && run === r) r.ghosts.push({ segs: trace(r.st, j.taps), color: P.bot3, label: 'Bot' });
   } catch (e) {}
 }
-/** ボットのタイム。週のレベルで、まだ隠しているときは null */
-const botTicks = (r) => (r.wk ? (r.wl && r.wl.bot ? r.wl.bot.ticks : null) : LV.levels[r.n - 1].ai.ticks);
+// 塔の区切りで落ちた跡（だれのものかは出さない。新しい順に最大 200）
+async function addMarks(r, c) {
+  try {
+    const j = await (await fetch(`${API}/tower/marks?c=${c}`, { cache: 'no-store' })).json();
+    if (j && j.marks && run === r) r.marks = j.marks;
+  } catch (e) {}
+}
+/** ボットのタイム。週のレベルで、まだ隠しているときと、塔では null */
+const botTicks = (r) => (r.tw != null ? null : r.wk ? (r.wl && r.wl.bot ? r.wl.bot.ticks : null) : LV.levels[r.n - 1].ai.ticks);
 async function loadMine(n) {
   if (ghostMine.has(n)) return ghostMine.get(n);
   try {
-    // 週のレベルは 'w:<id>'
-    const wk = typeof n === 'string' ? n.slice(2) : null;
-    const r = await fetch(wk ? `${API}/week/replay?id=${wk}&what=mine&player=${ME}` : `${API}/ghost?player=${ME}&level=${n}`, { cache: 'no-store' });
+    // 週のレベルは 'w:<id>'、塔は 't:<区切り>'
+    const wk = typeof n === 'string' && n[0] === 'w' ? n.slice(2) : null, tw = typeof n === 'string' && n[0] === 't' ? n.slice(2) : null;
+    const r = await fetch(wk ? `${API}/week/replay?id=${wk}&what=mine&player=${ME}` : tw ? `${API}/tower/ghost?player=${ME}&c=${tw}`
+      : `${API}/ghost?player=${ME}&level=${n}`, { cache: 'no-store' });
     const j = r.ok ? await r.json() : null;
     if (j) ghostMine.set(n, wk ? (j.taps ? j : null) : j.mine);
   } catch (e) {}
@@ -516,9 +591,11 @@ async function post(path, body) {
 }
 async function submitLevel() {
   const r = run;
-  r.reply = r.wk ? await post('/week/attempt', { player: ME, id: r.wk, taps: r.taps, board: 'play' })
+  r.reply = r.tw != null ? await post('/tower/attempt', { player: ME, c: r.tw, taps: r.taps })
+    : r.wk ? await post('/week/attempt', { player: ME, id: r.wk, taps: r.taps, board: 'play' })
     : await post('/attempt', { player: ME, level: r.n, taps: r.taps });
-  if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.wk ? 'w:' + r.wk : r.n);
+  if (r.reply && r.reply.tower) twData = { ...r.reply.tower, name: r.reply.name };
+  if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.tw != null ? 't:' + r.tw : r.wk ? 'w:' + r.wk : r.n);
   if (r.shown && run === r) showResult();
 }
 async function submitRun() {
@@ -547,10 +624,11 @@ function showResult() {
   if (rep.error) {
     $('r-title').textContent = won ? (mode === 'run' ? fmt(full.total) : fmt(r.endTick, true)) : 'Out';
     $('r-text').textContent = rep.error === 429 ? 'This came in too fast to count. Play it through to save it.'
+      : rep.error === 403 && r.tw != null ? 'Clear the floors below first.'
       : rep.error === 403 && r.wk ? "This level isn't open yet."
       : rep.error === 403 ? 'Clear the level before this one first.'
       : "Couldn't save this run. The server didn't answer.";
-    if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => (r.wk ? startWeek(r.wk) : startLevel(r.n)), true);
+    if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => (r.tw != null ? startTower(r.tw) : r.wk ? startWeek(r.wk) : startLevel(r.n)), true);
     btn('All levels', toList);
     return;
   }
@@ -566,6 +644,7 @@ function showResult() {
     btn('All levels', toList);
     return;
   }
+  if (r.tw != null) { towerResult(r, rep, won, add, btn); return; }
   if (r.wk) { weekResult(r, rep, won, add, btn); return; }
   const st = r.st;
   if (won) {
@@ -589,6 +668,31 @@ function showResult() {
   btn('All levels', toList);
 }
 
+// 塔の結果。名前が付いた階、いちばん上、機械の高さ
+function towerResult(r, rep, won, add, btn) {
+  const c = r.tw, T = rep.tower, base = c * 10, st = r.st;
+  const nm = rep.named && rep.named.length ? (rep.named.length === 1 ? `Your name is now on floor ${rep.named[0]}.`
+    : `Your name is now on floors ${rep.named[0]}–${rep.named[rep.named.length - 1]}.`) : '';
+  if (won) {
+    const t = rep.result.ticks;
+    $('r-title').textContent = `Floors ${base + 1}–${base + 10}: ${fmt(t, true)}`;
+    $('r-text').textContent = nm || (rep.record ? 'New record.' : rep.prev == null || t < rep.prev ? 'New personal best.' : '');
+    $('r-text').className = nm || rep.record ? 'good' : '';
+    if (rep.prev != null) add('Your best before', `${fmt(rep.prev, true)} (${diff(t - rep.prev)})`);
+  } else {
+    $('r-title').textContent = `${why(r)} on floor ${base + (r.lostCrumble ? r.endFloor : Math.min((r.endFloor ?? r.f) + 1, st.floors))}`;
+    $('r-text').textContent = nm; $('r-text').className = nm ? 'good' : '';
+  }
+  if (T) {
+    const s = T.sections.find((x) => x.c === c);
+    if (s && s.best) add('Record', `${fmt(s.best.ticks, true)} (${s.best.by})`);
+    if (T.top) add('Highest', `Floor ${T.top.floor} (${T.top.by})`);
+    add('Machine', `Floor ${T.machine}`);
+  }
+  if (won && c + 1 < TW.sections.length) btn(`Climb ${twRange(c + 1)}`, () => startTower(c + 1), true);
+  btn('Climb again', () => startTower(c), !won);
+  btn('All levels', toList);
+}
 // 週のレベルの結果。最初にクリアした人になったか、だれが最初か、ボットのタイム（初クリアのあと）
 function weekResult(r, rep, won, add, btn) {
   const st = r.st, l = rep.level, f = l.first.play;
@@ -675,7 +779,7 @@ function crashed(r, reason, p) {
 }
 function cleared(r) {
   // 週のレベルでボットのタイムを出していないときは、ボットに勝ったとは言わない（タイムが分からない）
-  const X = r.fx, bot = botTicks(r), m = ghostMine.get(r.wk ? 'w:' + r.wk : r.n);
+  const X = r.fx, bot = botTicks(r), m = ghostMine.get(r.tw != null ? 't:' + r.tw : r.wk ? 'w:' + r.wk : r.n);
   const beatBot = bot != null && r.tick < bot, beatBest = !!m && r.tick < m.ticks;
   if (beatBot || beatBest) {
     // クリアしたときの4つ（docs/art.md）: ②ベスト更新、③ボットに勝った、④その両方。①クリアだけは下の CLEARED。
@@ -934,6 +1038,19 @@ function draw() {
   // 揺れ（地面や丸ノコで終わったとき）。上の数字の帯は揺らさない
   if (NEW) { const [ox, oy] = shakeOffset(X, t); g.translate(ox, oy); }
   const lo = Math.max(0, Math.floor((r.cam - 200) / GAP)), hi = Math.min(st.floors, Math.ceil((r.cam + H) / GAP));
+  // 塔: だれかが落ちた所に墨の跡。機械がこの区切りまで来ていれば、その高さに朱の線（文字は出さない。CANON 論理14・U9）
+  if (r.tw != null) {
+    for (const [mx, my] of r.marks) {
+      const yy = sy(my * GAP) - PR;
+      if (yy < -20 || yy > H + 20) continue;
+      g.fillStyle = `rgba(${C.ink3},.16)`; g.beginPath(); g.arc(mx, yy, 5 + ((mx * 7 + my * 13) % 3), 0, Math.PI * 2); g.fill();
+    }
+    const mf = twData ? twData.machine - r.tw * 10 : 0;
+    if (mf > 0) {
+      const yy = sy(Math.min(mf, st.floors) * GAP) + 6;
+      g.fillStyle = `rgba(${C.shu3},.5)`; g.fillRect(0, yy, W, 3);
+    }
+  }
   for (let i = lo; i <= hi; i++) {
     const y = sy(i * GAP) + (NEW ? dipOf(X, i, t) : 0);
     const f = st.list[i];
@@ -1045,9 +1162,9 @@ function draw() {
   // 新しい見た目では帯を紙で埋め直して、足場が数字の後ろに透けないようにする
   // ボットを破ったあとは、上の帯ごと消える（画面を明け渡す）
   if (!take) { const bh = Math.max(86, y3 + small * 0.6 + 4); if (NEW) paperPart(g, 0, 0, W, bh, W, H); else { g.fillStyle = 'rgba(14,18,22,.88)'; g.fillRect(0, 0, W, bh); } }
-  const floorTxt = `Floor ${fl} / ${st.floors}`;
+  const floorTxt = r.tw != null ? `Floor ${r.tw * 10 + fl}` : `Floor ${fl} / ${st.floors}`;
   const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt]
-    : r.wk ? [`${wkName(r.wk)} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
+    : r.tw != null ? [`Tower · ${floorTxt}`, floorTxt] : r.wk ? [`${wkName(r.wk)} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
   g.fillStyle = P.sub;
   if (!take) g.fillText(line1, W / 2, y1);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
@@ -1059,10 +1176,11 @@ function draw() {
   if (NEW && r.state === 'ready') { g.font = BIG(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
   else if (!take) g.fillText(fmt(shown), W / 2, y2);
   // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
-  const m = ghostMine.get(r.wk ? 'w:' + r.wk : r.n);
+  const m = ghostMine.get(r.tw != null ? 't:' + r.tw : r.wk ? 'w:' + r.wk : r.n);
   const legend = (mineLabel) => {
     const bt = botTicks(r);
-    const ps = [{ c: P.bot3, s: bt != null ? `Bot ${fmt(bt)}` : 'Bot —', bot: true }];
+    // 塔ではボットの時間を出さない（CANON U7 の例外）
+    const ps = r.tw != null ? [] : [{ c: P.bot3, s: bt != null ? `Bot ${fmt(bt)}` : 'Bot —', bot: true }];
     // ベストを更新したあとは、送った結果が返る前でも後でも、前のベストから入れ替える
     if (B) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
     else if (m) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(m.ticks)}` });
