@@ -11,6 +11,13 @@
 <link rel="stylesheet" href="../_shared/bot-game.css">
 <style>
   .runbox p { margin: 0 0 10px; }
+  /* 入力を送る欄（道具を使う人向け。目立たせない） */
+  #wkInput { margin-top: 14px; }
+  #wkInput summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--sub); font-size: 15px; }
+  #wkInput select, #wkInput textarea { display: block; width: 100%; box-sizing: border-box; margin: 0 0 10px; font: 14px ui-monospace, monospace;
+    color: var(--fg); background: transparent; border: 1px solid var(--floor); border-radius: 4px; padding: 10px; }
+  #wkInput select { min-height: 44px; font: 16px system-ui, sans-serif; }
+  #wkInput textarea { min-height: 96px; resize: vertical; }
 </style>
 </head>
 <body>
@@ -21,6 +28,21 @@
   <p class="me" id="me"></p>
   <p class="err" id="err" hidden></p>
   <div id="body" hidden>
+    <div id="wkBox" hidden>
+      <h2 id="wkHead">This week</h2>
+      <div class="runbox">
+        <p class="note">New hard levels open for everyone at the same time. Be the first to clear one and your name stays on it. The bot has cleared each level. Its time is shown after the first clear.</p>
+        <div class="rows" id="week"></div>
+        <details id="wkInput">
+          <summary>Send inputs from your own tools</summary>
+          <p class="note">The physics is public and fixed (sim.js). Inputs sent here go on their own board, with their own first clear. Paste one level's inputs as [[tick, hold], ...].</p>
+          <select id="wkSel" aria-label="Level"></select>
+          <textarea id="wkTaps" aria-label="Inputs" spellcheck="false" placeholder="[[30, 8], [96, 22]]"></textarea>
+          <button class="btn" id="wkSend">Send inputs</button>
+          <p class="note" id="wkOut" aria-live="polite"></p>
+        </details>
+      </div>
+    </div>
     <h2>Full run</h2>
     <div class="runbox">
       <p class="note">Levels 1 to 20 in a row. The clock keeps running when a level starts over.</p>
@@ -126,6 +148,16 @@ function diff(ticks) { return (ticks < 0 ? '-' : '+') + fmt(Math.abs(ticks)); }
 // ---- レベルと記録 ----
 let LV = null;   // levels.json
 let data = null; // /list の返事
+// 週のレベル（weekly.json の種と、/week の返事）。全員に同じ時刻に開き、最初にクリアした人を競う。
+// 記録は「遊んだ」（このページで遊んだ）と「入力を送った」（道具を使った）の2つの順位表に分ける（PR #50 の論理13。マージ前）
+let WK = null, wkData = null;
+const wkSt = new Map();
+function wkStOf(id) {
+  if (!wkSt.has(id)) { const l = WK.weeks.flatMap((w) => w.levels).find((x) => x.id === id); wkSt.set(id, level(l.n, l.v, { floors: l.floors })); }
+  return wkSt.get(id);
+}
+// 「1a」→「Week 1 · A」
+const wkName = (id) => `Week ${parseInt(id, 10)} · ${id.replace(/^\d+/, '').toUpperCase()}`;
 const ghostMine = new Map(); // レベル → 自分の最速の手順
 const stCache = new Map();
 function stOf(n) { if (!stCache.has(n)) stCache.set(n, level(n, LV.levels[n - 1].v)); return stCache.get(n); }
@@ -137,6 +169,13 @@ async function load() {
     const r = await fetch(`${API}/list?player=${ME}&src=${encodeURIComponent(SRC)}`, { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     data = await r.json();
+    // 週のレベルが読めなくても、ふだんのレベルは遊べるようにする。ほかのサイトに置いた版（HOME あり）では出さない（試用環境だけの試作）
+    if (!HOME) {
+      try {
+        if (!WK) WK = await (await fetch('weekly.json')).json();
+        const w = await fetch(`${API}/week?player=${ME}`, { cache: 'no-store' }); wkData = w.ok ? await w.json() : null;
+      } catch (e) { wkData = null; }
+    }
   } catch (e) {
     $('err').textContent = "Can't reach the server. Try again in a moment.";
     $('err').hidden = false;
@@ -176,11 +215,56 @@ function renderList() {
     b.addEventListener('click', () => startLevel(l.n));
     box.append(b);
   }
+  renderWeek();
   $('more').textContent = `Clear a level to open the next one. The bot has cleared every level up to ${data.ai.levels}.`;
   const tot = data.totals;
   $('rate').hidden = !tot || !tot.attempts;
   if (tot && tot.attempts) $('rate').textContent = `Clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} of ${tot.attempts} tries cleared)`;
 }
+function renderWeek() {
+  const w = wkData && wkData.week;
+  $('wkBox').hidden = !w;
+  if (!w) return;
+  $('wkHead').textContent = `Week ${w.week}`;
+  const box = $('week'); box.textContent = '';
+  const sel = $('wkSel'), keep = sel.value; sel.textContent = '';
+  for (const l of w.levels) {
+    const b = document.createElement('button');
+    b.className = 'row';
+    const left = document.createElement('span');
+    const nm = document.createElement('b');
+    nm.textContent = wkName(l.id);
+    const sub = document.createElement('small');
+    const f = l.first.play;
+    [`${l.floors} floors`, l.players === 1 ? '1 player tried' : `${l.players} players tried`,
+      f ? `First clear ${f.by} (${fmt(f.ticks, true)})` : 'Not cleared yet',
+      l.mine.play != null ? `You ${fmt(l.mine.play, true)}` : '']
+      .filter(Boolean).forEach((x, i) => { if (i) sub.append(' · '); const sp = document.createElement('span'); sp.textContent = x; sub.append(sp); });
+    left.append(nm, sub);
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = 'Play';
+    b.append(left, chip);
+    b.addEventListener('click', () => startWeek(l.id));
+    box.append(b);
+    const o = document.createElement('option'); o.value = l.id; o.textContent = wkName(l.id); sel.append(o);
+  }
+  if (keep) sel.value = keep;
+}
+// 入力を送る（道具の順位表）
+$('wkSend').addEventListener('click', async () => {
+  const out = $('wkOut');
+  let taps = null;
+  try { taps = JSON.parse($('wkTaps').value); } catch (e) {}
+  if (!Array.isArray(taps)) { out.textContent = 'That is not a list of [tick, hold] pairs.'; return; }
+  out.textContent = 'Sending…';
+  const rep = await post('/week/attempt', { player: ME, id: $('wkSel').value, taps, board: 'input' });
+  if (rep.error) { out.textContent = rep.error === 400 ? 'That is not a list of [tick, hold] pairs.' : "Couldn't send. The server didn't answer."; return; }
+  const r = rep.result, st = wkStOf(rep.level.id);
+  out.textContent = r.cleared ? (rep.firstClear ? `Cleared in ${fmt(r.ticks, true)}. First clear on the inputs board.` : `Cleared in ${fmt(r.ticks, true)}.`)
+    : `Not cleared. Stopped on floor ${Math.min(r.floor + 1, st.floors)} of ${st.floors}.`;
+  load();
+});
 // 小さい率も 0% に丸めない
 function pct(x) { const v = Math.round(x * 1000) / 10; return (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1)) + '%'; }
 $('runGo').addEventListener('click', () => startRun());
@@ -224,6 +308,11 @@ function startLevel(n) {
   begin(n, COUNT);
   show();
 }
+function startWeek(id) {
+  mode = 'level'; full = null;
+  begin(null, COUNT, id);
+  show();
+}
 function startRun() {
   mode = 'run';
   full = { attempts: [], total: 0, splits: [], deaths: 0, msg: null };
@@ -234,25 +323,39 @@ function startRun() {
 // 始まりのカウントダウン。2・1 と数字だけを出し、0 になったら音と動きで始まりを知らせる（「スタート」の文字は出さない）
 const BEAT = 30, COUNT = BEAT * 2;
 /** レベル n の挑戦を1回始める。ready は動き出すまでの tick */
-function begin(n, ready) {
-  const st = stOf(n);
-  run = { n, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
+function begin(n, ready, wk = null) {
+  const st = wk ? wkStOf(wk) : stOf(n);
+  // 週のレベルのボット: 「遊んだ」の初クリアが出るまで、時間も影も出さない
+  const wl = wk && wkData && wkData.week ? wkData.week.levels.find((l) => l.id === wk) : null;
+  run = { n, wk, wl, st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
     fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], trail: [], ahead: false, freeze: 0 } };
   pressing = false;
-  run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: P.bot3, label: 'Bot' });
+  if (!wk) run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: P.bot3, label: 'Bot' });
+  else if (wl && wl.bot) addBot(run, wk);
   if (ready) FX.count(false);
   // 通しの途中（次のレベル、落ちたあと）は時計を止めないので、数えずに音と輪だけで始まりを知らせる
   else { run.go = true; FX.count(true); }
-  addMine(run, n);
+  addMine(run, wk ? 'w:' + wk : n);
   if (mode === 'run' && n < RUN_LEVELS) loadMine(n + 1);
 }
+// 週のレベルのボットの走り（サーバーが、初クリアのあとだけ返す）
+async function addBot(r, id) {
+  try {
+    const j = await (await fetch(`${API}/week/replay?id=${id}&what=bot`, { cache: 'no-store' })).json();
+    if (j && j.taps && run === r) r.ghosts.push({ segs: trace(r.st, j.taps), color: P.bot3, label: 'Bot' });
+  } catch (e) {}
+}
+/** ボットのタイム。週のレベルで、まだ隠しているときは null */
+const botTicks = (r) => (r.wk ? (r.wl && r.wl.bot ? r.wl.bot.ticks : null) : LV.levels[r.n - 1].ai.ticks);
 async function loadMine(n) {
   if (ghostMine.has(n)) return ghostMine.get(n);
   try {
-    const r = await fetch(`${API}/ghost?player=${ME}&level=${n}`, { cache: 'no-store' });
+    // 週のレベルは 'w:<id>'
+    const wk = typeof n === 'string' ? n.slice(2) : null;
+    const r = await fetch(wk ? `${API}/week/replay?id=${wk}&what=mine&player=${ME}` : `${API}/ghost?player=${ME}&level=${n}`, { cache: 'no-store' });
     const j = r.ok ? await r.json() : null;
-    if (j) ghostMine.set(n, j.mine);
+    if (j) ghostMine.set(n, wk ? (j.taps ? j : null) : j.mine);
   } catch (e) {}
   return ghostMine.get(n) || null;
 }
@@ -412,8 +515,9 @@ async function post(path, body) {
 }
 async function submitLevel() {
   const r = run;
-  r.reply = await post('/attempt', { player: ME, level: r.n, taps: r.taps });
-  if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.n);
+  r.reply = r.wk ? await post('/week/attempt', { player: ME, id: r.wk, taps: r.taps, board: 'play' })
+    : await post('/attempt', { player: ME, level: r.n, taps: r.taps });
+  if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.wk ? 'w:' + r.wk : r.n);
   if (r.shown && run === r) showResult();
 }
 async function submitRun() {
@@ -442,9 +546,10 @@ function showResult() {
   if (rep.error) {
     $('r-title').textContent = won ? (mode === 'run' ? fmt(full.total) : fmt(r.endTick, true)) : 'Out';
     $('r-text').textContent = rep.error === 429 ? 'This came in too fast to count. Play it through to save it.'
+      : rep.error === 403 && r.wk ? "This level isn't open yet."
       : rep.error === 403 ? 'Clear the level before this one first.'
       : "Couldn't save this run. The server didn't answer.";
-    if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => startLevel(r.n), true);
+    if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => (r.wk ? startWeek(r.wk) : startLevel(r.n)), true);
     btn('All levels', toList);
     return;
   }
@@ -460,6 +565,7 @@ function showResult() {
     btn('All levels', toList);
     return;
   }
+  if (r.wk) { weekResult(r, rep, won, add, btn); return; }
   const st = r.st;
   if (won) {
     const t = rep.result.ticks;
@@ -479,6 +585,32 @@ function showResult() {
   }
   btn('Try again', () => startLevel(r.n), true);
   if (won && rep.next) btn(`Level ${rep.next}`, () => startLevel(rep.next));
+  btn('All levels', toList);
+}
+
+// 週のレベルの結果。最初にクリアした人になったか、だれが最初か、ボットのタイム（初クリアのあと）
+function weekResult(r, rep, won, add, btn) {
+  const st = r.st, l = rep.level, f = l.first.play;
+  if (won) {
+    const t = rep.result.ticks;
+    $('r-title').textContent = `${wkName(r.wk)}: ${fmt(t, true)}`;
+    const pb = rep.prev == null || t < rep.prev;
+    $('r-text').textContent = rep.firstClear ? 'First clear. Your name stays on this level, and the bot\'s time is now shown.'
+      : rep.record ? 'New record.' : pb ? (rep.prev == null ? 'Cleared.' : 'New personal best.') : '';
+    $('r-text').className = rep.firstClear || rep.record || (pb && rep.prev != null) ? 'good' : '';
+    if (rep.prev != null) add('Your best before', `${fmt(rep.prev, true)} (${diff(t - rep.prev)})`);
+  } else {
+    $('r-title').textContent = `${why(r)} on floor ${r.lostCrumble ? r.endFloor : Math.min((r.endFloor ?? r.f) + 1, st.floors)} of ${st.floors}`;
+    $('r-text').textContent = f ? '' : 'Nobody has cleared this level yet.'; $('r-text').className = '';
+    if (rep.prev != null) add('Your best', fmt(rep.prev, true));
+  }
+  if (f) add('First clear', `${fmt(f.ticks, true)} (${f.by})`);
+  if (l.best.play && (!f || l.best.play.ticks < f.ticks)) add('Record', `${fmt(l.best.play.ticks, true)} (${l.best.play.by})`);
+  add('Bot', l.bot ? fmt(l.bot.ticks, true) : 'Shown after the first clear');
+  add('Tries so far', String(l.tries));
+  // 次の挑戦で、ボットの影と時間が出るようにする
+  if (wkData && wkData.week) { const i = wkData.week.levels.findIndex((x) => x.id === l.id); if (i >= 0) wkData.week.levels[i] = l; }
+  btn('Try again', () => startWeek(r.wk), true);
   btn('All levels', toList);
 }
 
@@ -537,8 +669,9 @@ function crashed(r, reason, p) {
   if (reason === 'saw') SND.saw(); else if (reason === 'ground') SND.ground(); else FX.ko();
 }
 function cleared(r) {
-  const X = r.fx, bot = LV.levels[r.n - 1].ai.ticks, m = ghostMine.get(r.n);
-  const beatBot = r.tick < bot, beatBest = !!m && r.tick < m.ticks;
+  // 週のレベルでボットのタイムを出していないときは、ボットに勝ったとは言わない（タイムが分からない）
+  const X = r.fx, bot = botTicks(r), m = ghostMine.get(r.wk ? 'w:' + r.wk : r.n);
+  const beatBot = bot != null && r.tick < bot, beatBest = !!m && r.tick < m.ticks;
   if (beatBot || beatBest) {
     // クリアしたときの4つ（docs/art.md）: ②ベスト更新、③ボットに勝った、④その両方。①クリアだけは下の CLEARED。
     // 記録が出た瞬間は時計が止まり、絵も数フレーム止める。輪・光・粒は出さない
@@ -908,7 +1041,8 @@ function draw() {
   // ボットを破ったあとは、上の帯ごと消える（画面を明け渡す）
   if (!take) { const bh = Math.max(86, y3 + small * 0.6 + 4); if (NEW) paperPart(g, 0, 0, W, bh, W, H); else { g.fillStyle = 'rgba(14,18,22,.88)'; g.fillRect(0, 0, W, bh); } }
   const floorTxt = `Floor ${fl} / ${st.floors}`;
-  const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
+  const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt]
+    : r.wk ? [`${wkName(r.wk)} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
   g.fillStyle = P.sub;
   if (!take) g.fillText(line1, W / 2, y1);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
@@ -920,9 +1054,10 @@ function draw() {
   if (NEW && r.state === 'ready') { g.font = BIG(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
   else if (!take) g.fillText(fmt(shown), W / 2, y2);
   // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
-  const m = ghostMine.get(r.n);
+  const m = ghostMine.get(r.wk ? 'w:' + r.wk : r.n);
   const legend = (mineLabel) => {
-    const ps = [{ c: P.bot3, s: `Bot ${fmt(LV.levels[r.n - 1].ai.ticks)}`, bot: true }];
+    const bt = botTicks(r);
+    const ps = [{ c: P.bot3, s: bt != null ? `Bot ${fmt(bt)}` : 'Bot —', bot: true }];
     // ベストを更新したあとは、送った結果が返る前でも後でも、前のベストから入れ替える
     if (B) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(B.oldBest)}`, mine: mineLabel });
     else if (m) ps.push({ c: P.mine3, s: `${mineLabel} ${fmt(m.ticks)}` });

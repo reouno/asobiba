@@ -10,6 +10,11 @@
  *   POST /api/uncleared/run     { player, attempts }       通しの部門を終えた。attempts: [{ n, taps }]（やり直した回も全部）
  *   GET  /api/uncleared/ghost?player=<id>&level=<n>     自分の最速の手順（ゴースト用）
  *   GET  /api/uncleared/stats   試験の数字（人を特定するものは返さない）。場ごとの人数・遊んだ割合・戻った日数、どこで止まったか、レベルごとの数字
+ *   GET  /api/uncleared/week?player=<id>             今の週のレベル（全員に同じ時刻に開く、難しいレベル。games/uncleared/weekly.json）。
+ *                                                    挑んだ人数、初クリアと最速（順位表ごと）、自分の最速。ボットのタイムは「遊んだ」の初クリアが出るまで出さない
+ *   POST /api/uncleared/week/attempt { player, id, taps, board }  board: 'play'（ゲームの画面で遊んだ）か 'input'（入力を送った）
+ *   GET  /api/uncleared/week/replay?id=<id>&what=<first-play|first-input|bot|mine>&player=<id>  再生用の入力
+ *     2つの順位表は、記録がどこから来たかの申告で分けているだけ。「遊んだ」が人の手だとは示せない（CANON B10、論理13）
  *
  *   ほかのサイト（CrazyGames、itch.io、Newgrounds）に置いたゲームからの読み書きは、OFFSITE のホストだけ受ける（CORS）
  *
@@ -20,6 +25,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { level, simulate, validTaps, runTime, RUN_LEVELS } from '../games/uncleared/sim.js';
 import LEVELS from '../games/uncleared/levels.json';
+import WEEKLY from '../games/uncleared/weekly.json';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const ID = /^[a-z0-9]{16,40}$/;
@@ -32,6 +38,17 @@ function stOf(n) {
   return stCache.get(n);
 }
 const name = (num) => 'Player #' + num;
+// 週のレベル。今の週 = 開く時刻を過ぎたうちで、いちばん新しい週
+const WEEK_LV = new Map(WEEKLY.weeks.flatMap((w) => w.levels.map((l) => [l.id, { ...l, week: w.week, opens: Date.parse(w.opens) }])));
+const wkSt = new Map();
+function wkOf(id) {
+  const l = typeof id === 'string' ? WEEK_LV.get(id) : null;
+  if (!l) return null;
+  if (!wkSt.has(id)) wkSt.set(id, level(l.n, l.v, { floors: l.floors }));
+  return { l, st: wkSt.get(id) };
+}
+const thisWeek = (now) => WEEKLY.weeks.filter((w) => Date.parse(w.opens) <= now).pop() || null;
+const BOARDS = ['play', 'input'];
 // 動きの決まりの版。1 = 作りものの跳び上がり、2 = 押している間の力と重力、3 = 地面に落ちたら終わり（どちらも 2026-12-18）
 const RULES = 3;
 const RECORD_TABLES = ['lv_attempts', 'lv_best', 'lv_runs'];
@@ -98,6 +115,12 @@ export class StageLab extends DurableObject {
     if (!this.meta('srcMarked', false)) { this.sql.exec("UPDATE players SET src = 'before-tracking' WHERE src IS NULL"); this.setMeta('srcMarked', true); }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER, src TEXT, at INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS visits_player ON visits (player, at)');
+    // 週のレベル（2026-12-20〜）。board = 'play' | 'input'
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS wk_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER, level TEXT, board TEXT,
+      cleared INTEGER, floor INTEGER, reason TEXT, ticks INTEGER, at INTEGER)`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS wk_attempts_level ON wk_attempts (level, board)');
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS wk_best (player INTEGER, level TEXT, board TEXT, ticks INTEGER, taps TEXT, at INTEGER, PRIMARY KEY (player, level, board))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS wk_first (level TEXT, board TEXT, player INTEGER, ticks INTEGER, taps TEXT, at INTEGER, PRIMARY KEY (level, board))`);
   }
 
   meta(k, d) { const r = this.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r ? JSON.parse(r.v) : d; }
@@ -231,6 +254,82 @@ export class StageLab extends DurableObject {
       return json({ mine: r && r.taps ? { ticks: r.ticks, taps: JSON.parse(r.taps) } : null });
     }
     if (request.method === 'GET' && url.pathname === '/stats') return json(this.stats());
+    if (url.pathname.startsWith('/week')) return this.week(request, url, now);
+    return json({ error: 'not found' }, 404);
+  }
+
+  /** 週のレベルの記録（レベル id ごと）。me は人の番号（なければ自分の記録は付けない） */
+  wkInfo(l, me) {
+    const first = {}, best = {}, mine = {};
+    for (const b of BOARDS) {
+      const f = this.one('SELECT player, ticks, at FROM wk_first WHERE level = ? AND board = ?', l.id, b);
+      first[b] = f.ticks ? { by: name(f.player), ticks: f.ticks, at: f.at } : null;
+      const r = this.one('SELECT player, ticks FROM wk_best WHERE level = ? AND board = ? ORDER BY ticks, at LIMIT 1', l.id, b);
+      best[b] = r.ticks ? { by: name(r.player), ticks: r.ticks } : null;
+      if (me != null) mine[b] = this.one('SELECT ticks FROM wk_best WHERE player = ? AND level = ? AND board = ?', me, l.id, b).ticks ?? null;
+    }
+    const t = this.one(`SELECT COUNT(*) n, COUNT(DISTINCT player) p, COALESCE(SUM(cleared), 0) c FROM wk_attempts WHERE level = ? AND board = 'play'`, l.id);
+    // ボットのタイムは「遊んだ」の初クリアが出てから
+    return { id: l.id, floors: l.floors, tries: t.n, players: t.p, clears: t.c, first, best, mine, bot: first.play ? { ticks: l.bot.ticks } : null };
+  }
+
+  async week(request, url, now) {
+    if (request.method === 'GET' && url.pathname === '/week') {
+      const id = url.searchParams.get('player') || '';
+      if (!ID.test(id)) return json({ error: 'bad player' }, 400);
+      const p = this.player(id, now);
+      this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
+      const w = thisWeek(now);
+      const next = WEEKLY.weeks.find((x) => Date.parse(x.opens) > now);
+      return json({ week: w ? { week: w.week, opens: w.opens, levels: w.levels.map((l) => this.wkInfo(WEEK_LV.get(l.id), p.num)) } : null,
+        next: next ? { week: next.week, opens: next.opens } : null, me: { name: name(p.num) } });
+    }
+    if (request.method === 'POST' && url.pathname === '/week/attempt') {
+      let b; try { b = await request.json(); } catch (e) { return json({ error: 'bad body' }, 400); }
+      if (!b || !ID.test(b.player || '') || !validTaps(b.taps) || !BOARDS.includes(b.board)) return json({ error: 'bad body' }, 400);
+      const w = wkOf(b.id);
+      if (!w) return json({ error: 'no level' }, 404);
+      if (w.l.opens > now) return json({ error: 'not open' }, 403);
+      const p = this.player(b.player, now);
+      const res = simulate(w.st, b.taps);
+      // 「遊んだ」は、前の記録（または一覧を開いたとき）から、そのプレイにかかる時間も経っていないクリアは受けない
+      if (b.board === 'play' && res.cleared && now - (p.last_at || 0) < res.ticks * (1000 / 60) * 0.7) return json({ error: 'too fast' }, 429);
+      this.sql.exec('UPDATE players SET last_at = ? WHERE id = ?', now, p.id);
+      this.sql.exec('INSERT INTO wk_attempts (player, level, board, cleared, floor, reason, ticks, at) VALUES (?,?,?,?,?,?,?,?)',
+        p.num, w.l.id, b.board, res.cleared ? 1 : 0, res.floor, res.reason, res.ticks, now);
+      let firstClear = false, prev = null, record = false;
+      if (res.cleared) {
+        const before = this.one('SELECT ticks FROM wk_best WHERE level = ? AND board = ? ORDER BY ticks LIMIT 1', w.l.id, b.board).ticks || null;
+        record = before == null || res.ticks < before;
+        prev = this.one('SELECT ticks FROM wk_best WHERE player = ? AND level = ? AND board = ?', p.num, w.l.id, b.board).ticks || null;
+        if (prev == null || res.ticks < prev) this.sql.exec(`INSERT INTO wk_best (player, level, board, ticks, taps, at) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(player, level, board) DO UPDATE SET ticks = excluded.ticks, taps = excluded.taps, at = excluded.at`, p.num, w.l.id, b.board, res.ticks, JSON.stringify(b.taps), now);
+        if (!this.one('SELECT 1 x FROM wk_first WHERE level = ? AND board = ?', w.l.id, b.board).x) {
+          this.sql.exec('INSERT INTO wk_first (level, board, player, ticks, taps, at) VALUES (?, ?, ?, ?, ?, ?)', w.l.id, b.board, p.num, res.ticks, JSON.stringify(b.taps), now);
+          firstClear = true;
+        }
+      } else prev = this.one('SELECT ticks FROM wk_best WHERE player = ? AND level = ? AND board = ?', p.num, w.l.id, b.board).ticks || null;
+      return json({ result: res, board: b.board, firstClear, record, prev, name: name(p.num), level: this.wkInfo(w.l, p.num) });
+    }
+    if (request.method === 'GET' && url.pathname === '/week/replay') {
+      const w = wkOf(url.searchParams.get('id')), what = url.searchParams.get('what') || '';
+      if (!w) return json({ error: 'no level' }, 404);
+      if (w.l.opens > now) return json({ error: 'not open' }, 403);
+      const playFirst = this.one(`SELECT 1 x FROM wk_first WHERE level = ? AND board = 'play'`, w.l.id).x;
+      if (what === 'bot') return json(playFirst ? { ticks: w.l.bot.ticks, taps: w.l.bot.taps } : { sealed: true });
+      if (what === 'first-play' || what === 'first-input') {
+        const f = this.one('SELECT player, ticks, taps FROM wk_first WHERE level = ? AND board = ?', w.l.id, what.slice(6));
+        return json(f.ticks ? { by: name(f.player), ticks: f.ticks, taps: JSON.parse(f.taps) } : { none: true });
+      }
+      if (what === 'mine') {
+        const id = url.searchParams.get('player') || '';
+        if (!ID.test(id)) return json({ error: 'bad player' }, 400);
+        const p = this.sql.exec('SELECT num FROM players WHERE id = ?', id).toArray()[0];
+        const r = p && this.one(`SELECT ticks, taps FROM wk_best WHERE player = ? AND level = ? AND board = 'play'`, p.num, w.l.id);
+        return json(r && r.taps ? { ticks: r.ticks, taps: JSON.parse(r.taps) } : { none: true });
+      }
+      return json({ error: 'bad query' }, 400);
+    }
     return json({ error: 'not found' }, 404);
   }
 
