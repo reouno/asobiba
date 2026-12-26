@@ -12,6 +12,10 @@
  * 地面に落ちたら終わり（最初の跳びで外して地面に戻ったときも）。途中の足場に落ちればそこから続く。
  * 上の足場は、今の階に着いてから待つほど広がる（早く跳ぶほど狭い）。2階上の足場はさらに狭い。
  * タイムを競う。レベルが進むと仕掛けが増える（風、丸ノコ、崩れる足場、向きの変わる風、消える足場）。
+ *
+ * 試作「勢い」（level の opt.swing。swing.json だけが使う）: 動いている足場から跳ぶと、跳んだ瞬間の足場の横の速さを
+ * そのまま持って斜めに飛び、画面の端では跳ね返る。足場は階ごとに左右に離れて置かれ、真上に跳ぶだけでは届かない階がある。
+ * 指定がなければ今までと同じ（横の速さ 0、端では止まる）。
  */
 export const W = 360;          // 論理座標の横幅
 export const GAP = 96;         // 階と階の高さ
@@ -60,6 +64,7 @@ function share(n, start) {
  * 返り値 st: { n, floors, limit, list: [階 0..floors] }
  */
 export function level(n, v = 0, opt = {}) {
+  if (opt.swing) return swingLevel(n, v, opt);
   const rand = rng(Math.imul(n, 2654435761) ^ Math.imul(v + 1, 40503) ^ 0x51ed);
   const R = (a, b) => a + (b - a) * rand();
   const d = 1 - Math.exp(-(n - 1) / 28); // 難しさ 0（レベル1）→ 0.5（20）→ 1 に近づく
@@ -93,6 +98,40 @@ export function level(n, v = 0, opt = {}) {
   return { n, v, floors, limit: floors * 360, list };
 }
 
+/**
+ * 勢いの試作のレベル（opt.swing、opt.d は難しさ 0〜1、opt.floors は階の数）。仕掛けはなく、足場の置き方だけで作る。
+ * 足場は階ごとに中心 cx を持ち、その周りを小さく往復する。上の階の中心は下の階から左右に離して置くので、
+ * 往復の範囲が重ならない階は、足場の勢いを使って斜めに跳ばないと届かない（端で跳ね返るのも使える）。
+ * 1階目は地面（真ん中に立っている）から真上で届く所に置く。
+ */
+function swingLevel(n, v, opt) {
+  const rand = rng(Math.imul(n + 7919, 2654435761) ^ Math.imul(v + 1, 40503) ^ 0x5ee1);
+  const R = (a, b) => a + (b - a) * rand();
+  const d = clamp(opt.d ?? 0.3, 0, 1), floors = Math.min(30, opt.floors || 10);
+  const list = [{ width: W, amp: 0, speed: 0, cycle: 1, phase: 0, dir: 1, mix: 0, dwell: 0, wind: 0, flip: 0, fphase: 0, saw: null, crumble: 0, blink: null }];
+  let cx = W / 2, side = rand() < 0.5 ? -1 : 1;
+  for (let i = 1; i <= floors; i++) {
+    const width = Math.max(50, R(0.9, 1.1) * lerp(84, 58, d));
+    const amp = i === 1 ? R(30, 50) : R(14, lerp(34, 26, d));
+    const speed = R(0.85, 1.15) * lerp(2.2, 3.2, d);
+    const lo = width / 2 + amp + 6, hi = W - width / 2 - amp - 6;
+    if (i > 1) {
+      // たいていは反対側へ、ときどき同じ側へずらす
+      if (rand() < 0.75) side = -side;
+      const far = () => R(lerp(90, 120, d), lerp(150, 200, d));
+      let next = cx + side * far();
+      if (next < lo || next > hi) { side = -side; next = cx + side * far(); }
+      cx = clamp(next, lo, hi);
+    } else cx = clamp(W / 2 + R(-20, 20), lo, hi);
+    const dwell = Math.round(R(0, lerp(16, 6, d)));
+    const move = (2 * amp) / speed;
+    const cycle = Math.max(2, Math.round(2 * (move + dwell)));
+    list.push({ cx, width, amp, speed, cycle, phase: rand(), dir: rand() < 0.5 ? -1 : 1, mix: rand(), dwell,
+      wind: 0, flip: 0, fphase: 0, saw: null, crumble: 0, blink: null });
+  }
+  return { n, v, floors, limit: floors * 360, list, swing: true };
+}
+
 // 0→1→0 の三角波。端で dwell だけ止まる
 function triDwell(f, t) {
   const c = f.cycle;
@@ -109,12 +148,15 @@ function triDwell(f, t) {
 /** 階 i の足場の中心 x（tick t） */
 export function platX(st, i, t) {
   const f = st.list[i];
-  if (!f || f.amp <= 0) return W / 2;
+  if (!f || f.amp <= 0) return f && f.cx != null ? f.cx : W / 2;
   const tri = triDwell(f, t) * 2 - 1;
   const u = ((t / f.cycle + f.phase) % 1 + 1) % 1;
   const sine = -Math.cos(2 * Math.PI * u);
-  return W / 2 + f.amp * f.dir * lerp(tri, sine, f.mix);
+  return (f.cx ?? W / 2) + f.amp * f.dir * lerp(tri, sine, f.mix);
 }
+
+/** 階 i の足場の横の速さ（tick t から t+1 へ動く量）。勢いの試作で、跳んだ瞬間にこれを持って飛ぶ */
+export const platVX = (st, i, t) => (i === 0 ? 0 : platX(st, i, t + 1) - platX(st, i, t));
 
 /** 階 i にある丸ノコの x（tick t）。y は階 i-1 と i のまん中 */
 export function sawX(st, i, t) {
@@ -177,8 +219,8 @@ export function widthsFrom(st, f, sw, wait) {
 /** 押していた長さ h（tick）から、力がかかる tick の数 */
 export const burnOf = (h) => clamp(h, TMIN, TMAX);
 
-/** 空中の状態。x、高さ y（GAP 単位）、上向きの速さ vy、動き出してからの tick k、力がかかる tick の数 burn */
-export function airStart(x, y, vy, burn) { return { x, y, py: y, vy, k: 0, burn }; }
+/** 空中の状態。x、高さ y（GAP 単位）、上向きの速さ vy、動き出してからの tick k、力がかかる tick の数 burn、横の速さ vx（勢いの試作だけ） */
+export function airStart(x, y, vy, burn, vx = 0) { return { x, y, py: y, vy, k: 0, burn, vx }; }
 
 /** 空中で1 tick 進める（tick t の位置へ） */
 function airStep(st, a, t) {
@@ -187,7 +229,10 @@ function airStep(st, a, t) {
   a.vy -= G;
   a.py = a.y;
   a.y += a.vy;
-  a.x = clamp(a.x + windAt(st, clamp(Math.ceil(a.y), 1, st.floors), t), PR, W - PR);
+  const x = a.x + a.vx + windAt(st, clamp(Math.ceil(a.y), 1, st.floors), t);
+  if (!st.swing) { a.x = clamp(x, PR, W - PR); return; }
+  // 勢いの試作: 画面の端で跳ね返る（横の速さの向きが逆になる）
+  if (x < PR) { a.x = 2 * PR - x; a.vx = -a.vx; } else if (x > W - PR) { a.x = 2 * (W - PR) - x; a.vx = -a.vx; } else a.x = x;
 }
 
 /** この tick に動いた区間（高さ py → y）で丸ノコに当たったか。速く落ちても丸ノコをすり抜けない */
@@ -231,8 +276,8 @@ export function fly(st, a, t0, gone, widthOf) {
 }
 
 /** 動き出して k tick 後の位置 { x, y }（見た目とゴースト用） */
-export function airPos(st, x0, y0, vy0, burn, t0, k) {
-  const a = airStart(x0, y0, vy0, burn);
+export function airPos(st, x0, y0, vy0, burn, t0, k, vx0 = 0) {
+  const a = airStart(x0, y0, vy0, burn, vx0);
   for (let j = 1; j <= k; j++) airStep(st, a, t0 + j);
   return { x: a.x, y: Math.max(0, a.y) };
 }
@@ -242,8 +287,10 @@ export function airPos(st, x0, y0, vy0, burn, t0, k) {
  * gone は崩れて落ちた階。返り値は fly と同じ
  */
 export function jump(st, f, dx, t0, h, arrive = 0, gone = 0, sw = W) {
-  return fly(st, airStart(posOn(st, f, dx, t0), f, V0, burnOf(h)), t0, gone, widthsFrom(st, f, sw, t0 - arrive));
+  return fly(st, airStart(posOn(st, f, dx, t0), f, V0, burnOf(h), launchVX(st, f, t0)), t0, gone, widthsFrom(st, f, sw, t0 - arrive));
 }
+/** 跳んだ瞬間に持つ横の速さ。勢いの試作だけ、立っている足場の速さ */
+export const launchVX = (st, f, t) => (st.swing ? platVX(st, f, t) : 0);
 
 /** 入力の形を確かめる: [[押した tick, 押していた tick], ...] */
 export function validTaps(taps, max = MAX_TAPS) {
@@ -282,7 +329,7 @@ export function advance(st, s, tap, h, segs = null) {
   if (tap < s.t) return { s, end: null };
   if (segs) segs.push({ k: 'stand', f: s.f, dx: s.dx, from: s.t, to: tap });
   const r = jump(st, s.f, s.dx, tap, h, s.t, s.gone, s.w);
-  if (segs) segs.push({ k: 'air', x0: posOn(st, s.f, s.dx, tap), y0: s.f, vy0: V0, burn: burnOf(h), t0: tap, to: r.ok ? r.t : r.at, dead: !r.ok });
+  if (segs) segs.push({ k: 'air', x0: posOn(st, s.f, s.dx, tap), y0: s.f, vy0: V0, burn: burnOf(h), vx0: launchVX(st, s.f, tap), t0: tap, to: r.ok ? r.t : r.at, dead: !r.ok });
   if (!r.ok) return { s, end: { cleared: false, floor: s.f, ticks: r.at, reason: 'saw' } };
   const n = { f: r.f, dx: r.dx, t: r.t, gone: s.gone, w: r.w };
   if (n.f === st.floors) {
@@ -348,7 +395,7 @@ export function tracePos(st, segs, t) {
     if (t > s.to && s !== segs[segs.length - 1]) continue;
     const dead = !!s.dead && t >= s.to;
     if (s.k === 'air') {
-      const p = airPos(st, s.x0, s.y0, s.vy0, s.burn, s.t0, Math.max(0, Math.min(t, s.to) - s.t0));
+      const p = airPos(st, s.x0, s.y0, s.vy0, s.burn, s.t0, Math.max(0, Math.min(t, s.to) - s.t0), s.vx0 || 0);
       return { x: p.x, y: p.y, dead };
     }
     return { x: posOn(st, s.f, s.dx, Math.min(t, s.to === Infinity ? t : s.to)), y: s.f, done: !!s.done, dead };

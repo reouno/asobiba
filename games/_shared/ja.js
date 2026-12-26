@@ -316,6 +316,13 @@ const DICT = {
   'Bot —': 'bot —',
   "This level isn't open yet.": 'このレベルはまだ開いていない。',
   "First clear. Your name stays on this level, and the bot's time is now shown.": '初クリア。このレベルに名前が残る。botのタイムも見られるようになった。',
+  // 勢いの試作（?swing）
+  Swing: '勢い',
+  'Jump while your platform is moving and you keep its speed, flying at an angle. Hold longer to fly farther. You bounce off the sides. Most platforms are not right above you.':
+    '動いている足場から跳ぶと、その速さのまま斜めに飛ぶ。長く押すほど遠くまで飛ぶ。画面の端では跳ね返る。たいていの足場は真上にはない。',
+  'A test. Times stay on this device.': '試作。タイムはこの端末にだけ残る。',
+  'Jump while the platform moves to fly that way. Hold longer to go farther.': '足場が動いている向きに飛ぶ。長く押すほど遠くへ。',
+  "Can't load the levels. Try again in a moment.": 'レベルを読み込めない。少し待ってからもう一度。',
   // 塔
   'The tower': '塔',
   Machine: '機械',
@@ -472,6 +479,10 @@ const PATTERNS = [
   [/^First clear Player #(\d+) \(([\d:.]+) s\)$/, (m) => '初クリア プレイヤー #' + m[1] + '（' + m[2] + '秒）'],
   [/^Cleared in ([\d:.]+) s\. First clear on the inputs board\.$/, (m) => m[1] + '秒でクリア。入力の順位表で初クリア。'],
   [/^Cleared in ([\d:.]+) s\.$/, (m) => m[1] + '秒でクリア。'],
+  // Uncleared の勢いの試作
+  [/^Swing (\d+)$/, (m) => '勢い ' + m[1]],
+  [/^Swing (\d+): ([\d:.]+) s$/, (m) => '勢い ' + m[1] + ': ' + m[2] + '秒'],
+  [/^Swing (\d+) · Floor (\d+) \/ (\d+)$/, (m) => '勢い ' + m[1] + '・' + m[2] + ' / ' + m[3] + '階'],
   // Uncleared の塔
   [/^Everyone climbs the same tower, ten floors at a time\. The first to reach a floor gets their name on it\. A machine climbs up from below, one floor every (\d+) hours, and wipes the names on every floor it reaches\.$/,
     (m) => '全員で同じ塔を10階ずつ登る。その階に最初に届くと名前が付く。下から機械が' + m[1] + '時間に1階ずつ登ってきて、届いた階の名前を消していく。'],
