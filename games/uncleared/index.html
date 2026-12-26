@@ -64,6 +64,12 @@
     <p class="note" id="rate" hidden></p>
     <p class="note">No account needed. We keep your runs, play times and the site that sent you here on our server, under a random ID saved on this device.</p>
   </div>
+  <div id="swBox" hidden>
+    <h2>Swing</h2>
+    <p class="note">Jump while your platform is moving and you keep its speed, flying at an angle. Hold longer to fly farther. You bounce off the sides. Most platforms are not right above you.</p>
+    <div class="rows" id="swRows"></div>
+    <p class="note">A test. Times stay on this device.</p>
+  </div>
 </section>
 
 <section id="play" class="screen" hidden>
@@ -93,7 +99,7 @@
  */
 import { C, FONT, NUM, brush, seal, splat, paper, paperPart, slash, shakeStart, shakeOffset, jit } from '../_shared/look.js';
 import { W, GAP, PR, TPS, V0, TMIN, TMAX, RESPAWN, RUN_LEVELS, INTRO, level, platX, sawX, posOn, windAt, solidAt, landWidth,
-  deadline, trace, tracePos, airStart, airTick, burnOf, widthsFrom } from './sim.js';
+  deadline, trace, tracePos, airStart, airTick, burnOf, widthsFrom, launchVX, simulate } from './sim.js';
 
 const H = 640;
 const $ = (id) => document.getElementById(id);
@@ -170,6 +176,13 @@ let TW = null, twData = null;
 const twSt = new Map();
 function twStOf(c) { if (!twSt.has(c)) { const s = TW.sections[c]; twSt.set(c, level(s.n, s.v, { floors: s.floors, ramp: s.ramp })); } return twSt.get(c); }
 const twRange = (c) => `floors ${c * 10 + 1}–${c * 10 + 10}`;
+// 勢いの試作（?swing で開く。swing.json の種。記録はこの端末だけ）
+const SWING = new URLSearchParams(location.search).has('swing');
+let SWL = null;
+const swSt = new Map();
+function swStOf(i) { if (!swSt.has(i)) { const l = SWL.levels[i - 1]; swSt.set(i, level(l.n, l.v, { swing: true, d: l.d, floors: l.floors })); } return swSt.get(i); }
+const SW_KEY = (i) => 'uncleared:swing:' + i;
+function swMine(i) { try { return JSON.parse(localStorage.getItem(SW_KEY(i))); } catch (e) { return null; } }
 // 「1a」→「Week 1 · A」
 const wkName = (id) => `Week ${parseInt(id, 10)} · ${id.replace(/^\d+/, '').toUpperCase()}`;
 const ghostMine = new Map(); // レベル → 自分の最速の手順
@@ -178,6 +191,11 @@ function stOf(n) { if (!stCache.has(n)) stCache.set(n, level(n, LV.levels[n - 1]
 
 async function load() {
   $('err').hidden = true;
+  if (SWING) {
+    try { if (!SWL) SWL = await (await fetch('swing.json')).json(); } catch (e) { $('err').textContent = "Can't load the levels. Try again in a moment."; $('err').hidden = false; return; }
+    renderSwing();
+    return;
+  }
   try {
     if (!LV) LV = await (await fetch('levels.json')).json();
     const r = await fetch(`${API}/list?player=${ME}&src=${encodeURIComponent(SRC)}`, { cache: 'no-store' });
@@ -237,6 +255,29 @@ function renderList() {
   const tot = data.totals;
   $('rate').hidden = !tot || !tot.attempts;
   if (tot && tot.attempts) $('rate').textContent = `Clear rate: ${pct(tot.clears / tot.attempts)} (${tot.clears} of ${tot.attempts} tries cleared)`;
+}
+function renderSwing() {
+  $('swBox').hidden = false;
+  const rows = $('swRows'); rows.textContent = '';
+  SWL.levels.forEach((l, k) => {
+    const i = k + 1, m = swMine(i), open = i === 1 || !!swMine(i - 1);
+    const b = document.createElement('button');
+    b.className = 'row';
+    const left = document.createElement('span');
+    const nm = document.createElement('b');
+    nm.textContent = `Swing ${i}`;
+    const sub = document.createElement('small');
+    [`Bot ${fmt(l.bot.ticks, true)}`, m ? `You ${fmt(m.ticks, true)}` : ''].filter(Boolean)
+      .forEach((x, j) => { if (j) sub.append(' · '); const sp = document.createElement('span'); sp.textContent = x; sub.append(sp); });
+    left.append(nm, sub);
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = open ? 'Play' : 'Locked';
+    b.append(left, chip);
+    b.disabled = !open;
+    b.addEventListener('click', () => startSwing(i));
+    rows.append(b);
+  });
 }
 // 「1 h 20 min」「35 min」
 function wait(ms) { const m = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} min` : `${m} min`; }
@@ -357,6 +398,7 @@ const HINTS = {
   [INTRO.blink]: NEW ? 'Faint platforms come and go. Land when they are dark.' : 'Dotted platforms come and go. Land when they are solid.',
 };
 
+const SW_HINT = 'Jump while the platform moves to fly that way. Hold longer to go farther.';
 function show() {
   $('list').hidden = true; $('play').hidden = false; $('result').hidden = true;
   cv.focus();
@@ -374,6 +416,11 @@ function startTower(c) {
   begin(null, COUNT, null, c);
   show();
 }
+function startSwing(i) {
+  mode = 'level'; full = null;
+  begin(null, COUNT, null, null, i);
+  show();
+}
 function startWeek(id) {
   mode = 'level'; full = null;
   begin(null, COUNT, id);
@@ -389,22 +436,25 @@ function startRun() {
 // 始まりのカウントダウン。2・1 と数字だけを出し、0 になったら音と動きで始まりを知らせる（「スタート」の文字は出さない）
 const BEAT = 30, COUNT = BEAT * 2;
 /** レベル n の挑戦を1回始める。ready は動き出すまでの tick */
-function begin(n, ready, wk = null, tw = null) {
-  const st = tw != null ? twStOf(tw) : wk ? wkStOf(wk) : stOf(n);
+function begin(n, ready, wk = null, tw = null, sw = null) {
+  const st = sw ? swStOf(sw) : tw != null ? twStOf(tw) : wk ? wkStOf(wk) : stOf(n);
   // 週のレベルのボット: 「遊んだ」の初クリアが出るまで、時間も影も出さない
   const wl = wk && wkData && wkData.week ? wkData.week.levels.find((l) => l.id === wk) : null;
-  run = { n, wk, wl, tw, marks: [], st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
+  // key: 自分の最速の手順の置き場（ふつうはレベルの番号、週は 'w:'、塔は 't:'、勢いの試作は 's:'）
+  const key = sw ? 's:' + sw : tw != null ? 't:' + tw : wk ? 'w:' + wk : n;
+  run = { n, wk, wl, tw, sw, key, marks: [], st, state: ready ? 'ready' : 'stand', wait: ready, tick: 0, f: 0, dx: 0, arrive: 0, landW: W, taps: [], air: null, gone: 0, fall: null,
     cam: 0, acc: 0, last: performance.now(), shown: false, reply: null, ghosts: [],
     fx: { holdTo: 0, lateAt: -99, late: false, landAt: -99, landF: -1, landV: 0, dips: {}, parts: [], rings: [], trail: [], ahead: false, freeze: 0 } };
   pressing = false;
   // 塔では機械は後ろにいるので、ボットの影は出さない（CANON U7 の例外）。代わりに、この区切りで落ちた跡を出す
   if (tw != null) addMarks(run, tw);
+  else if (sw) run.ghosts.push({ segs: trace(st, SWL.levels[sw - 1].bot.taps), color: P.bot3, label: 'Bot' });
   else if (!wk) run.ghosts.push({ segs: trace(st, LV.levels[n - 1].ai.taps), color: P.bot3, label: 'Bot' });
   else if (wl && wl.bot) addBot(run, wk);
   if (ready) FX.count(false);
   // 通しの途中（次のレベル、落ちたあと）は時計を止めないので、数えずに音と輪だけで始まりを知らせる
   else { run.go = true; FX.count(true); }
-  addMine(run, tw != null ? 't:' + tw : wk ? 'w:' + wk : n);
+  addMine(run, key);
   if (mode === 'run' && n < RUN_LEVELS) loadMine(n + 1);
 }
 // 週のレベルのボットの走り（サーバーが、初クリアのあとだけ返す）
@@ -422,9 +472,10 @@ async function addMarks(r, c) {
   } catch (e) {}
 }
 /** ボットのタイム。週のレベルで、まだ隠しているときと、塔では null */
-const botTicks = (r) => (r.tw != null ? null : r.wk ? (r.wl && r.wl.bot ? r.wl.bot.ticks : null) : LV.levels[r.n - 1].ai.ticks);
+const botTicks = (r) => (r.sw ? SWL.levels[r.sw - 1].bot.ticks : r.tw != null ? null : r.wk ? (r.wl && r.wl.bot ? r.wl.bot.ticks : null) : LV.levels[r.n - 1].ai.ticks);
 async function loadMine(n) {
   if (ghostMine.has(n)) return ghostMine.get(n);
+  if (typeof n === 'string' && n[0] === 's') { const m = swMine(n.slice(2)); ghostMine.set(n, m); return m; }
   try {
     // 週のレベルは 'w:<id>'、塔は 't:<区切り>'
     const wk = typeof n === 'string' && n[0] === 'w' ? n.slice(2) : null, tw = typeof n === 'string' && n[0] === 't' ? n.slice(2) : null;
@@ -455,7 +506,7 @@ function press() {
   if (!r || r.state !== 'stand') return;
   const t = r.tick;
   // 押したままなら力は TMAX まで続く。離したら、その時点までの長さ（TMIN より短ければ TMIN）で切れる
-  r.air = { a: airStart(posOn(r.st, r.f, r.dx, t), r.f, V0, TMAX), t0: t, from: r.f, wait: t - r.arrive,
+  r.air = { a: airStart(posOn(r.st, r.f, r.dx, t), r.f, V0, TMAX, launchVX(r.st, r.f, t)), t0: t, from: r.f, wait: t - r.arrive,
     widthOf: widthsFrom(r.st, r.f, r.landW, t - r.arrive), pid, held: true };
   r.state = 'air';
   if (NEW) SND.hop(r.f); else FX.blip(r.f * 2);
@@ -591,12 +642,18 @@ async function post(path, body) {
 }
 async function submitLevel() {
   const r = run;
-  r.reply = r.tw != null ? await post('/tower/attempt', { player: ME, c: r.tw, taps: r.taps })
+  r.reply = r.sw ? swingReply(r) : r.tw != null ? await post('/tower/attempt', { player: ME, c: r.tw, taps: r.taps })
     : r.wk ? await post('/week/attempt', { player: ME, id: r.wk, taps: r.taps, board: 'play' })
     : await post('/attempt', { player: ME, level: r.n, taps: r.taps });
   if (r.reply && r.reply.tower) twData = { ...r.reply.tower, name: r.reply.name };
-  if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.tw != null ? 't:' + r.tw : r.wk ? 'w:' + r.wk : r.n);
+  if (r.reply && r.reply.result && r.reply.result.cleared) ghostMine.delete(r.key);
   if (r.shown && run === r) showResult();
+}
+// 勢いの試作はサーバーに送らない。この端末で計算し直して、自分の最速だけ残す（ふつうのレベルと同じ形の返事を作る）
+function swingReply(r) {
+  const result = simulate(r.st, r.taps), m = swMine(r.sw), prev = m ? m.ticks : null;
+  if (result.cleared && (prev == null || result.ticks < prev)) try { localStorage.setItem(SW_KEY(r.sw), JSON.stringify({ ticks: result.ticks, taps: r.taps })); } catch (e) {}
+  return { result, prev, ai: SWL.levels[r.sw - 1].bot.ticks, best: null, record: false, next: result.cleared && r.sw < SWL.levels.length ? r.sw + 1 : null };
 }
 async function submitRun() {
   const r = run, f = full;
@@ -628,7 +685,7 @@ function showResult() {
       : rep.error === 403 && r.wk ? "This level isn't open yet."
       : rep.error === 403 ? 'Clear the level before this one first.'
       : "Couldn't save this run. The server didn't answer.";
-    if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => (r.tw != null ? startTower(r.tw) : r.wk ? startWeek(r.wk) : startLevel(r.n)), true);
+    if (mode === 'run') btn('Run again', startRun, true); else btn('Try again', () => (r.tw != null ? startTower(r.tw) : r.wk ? startWeek(r.wk) : again(r)), true);
     btn('All levels', toList);
     return;
   }
@@ -649,7 +706,7 @@ function showResult() {
   const st = r.st;
   if (won) {
     const t = rep.result.ticks;
-    $('r-title').textContent = `Level ${r.n}: ${fmt(t, true)}`;
+    $('r-title').textContent = `${lvName(r)}: ${fmt(t, true)}`;
     const pb = rep.prev == null || t < rep.prev;
     $('r-text').textContent = rep.record ? 'New record.' : pb ? (rep.prev == null ? 'Cleared.' : 'New personal best.') : '';
     $('r-text').className = rep.record || (pb && rep.prev != null) ? 'good' : '';
@@ -663,11 +720,14 @@ function showResult() {
     add('Bot', fmt(rep.ai, true));
     if (rep.prev != null) add('Your best', fmt(rep.prev, true));
   }
-  btn('Try again', () => startLevel(r.n), true);
-  if (won && rep.next) btn(`Level ${rep.next}`, () => startLevel(rep.next));
+  btn('Try again', () => again(r), true);
+  if (won && rep.next) btn(r.sw ? `Swing ${rep.next}` : `Level ${rep.next}`, () => (r.sw ? startSwing(rep.next) : startLevel(rep.next)));
   btn('All levels', toList);
 }
 
+// ふつうのレベルと勢いの試作の名前とやり直し
+const lvName = (r) => (r.sw ? `Swing ${r.sw}` : `Level ${r.n}`);
+const again = (r) => (r.sw ? startSwing(r.sw) : startLevel(r.n));
 // 塔の結果。名前が付いた階、いちばん上、機械の高さ
 function towerResult(r, rep, won, add, btn) {
   const c = r.tw, T = rep.tower, base = c * 10, st = r.st;
@@ -779,7 +839,7 @@ function crashed(r, reason, p) {
 }
 function cleared(r) {
   // 週のレベルでボットのタイムを出していないときは、ボットに勝ったとは言わない（タイムが分からない）
-  const X = r.fx, bot = botTicks(r), m = ghostMine.get(r.tw != null ? 't:' + r.tw : r.wk ? 'w:' + r.wk : r.n);
+  const X = r.fx, bot = botTicks(r), m = ghostMine.get(r.key);
   const beatBot = bot != null && r.tick < bot, beatBest = !!m && r.tick < m.ticks;
   if (beatBot || beatBest) {
     // クリアしたときの4つ（docs/art.md）: ②ベスト更新、③ボットに勝った、④その両方。①クリアだけは下の CLEARED。
@@ -1164,7 +1224,7 @@ function draw() {
   if (!take) { const bh = Math.max(86, y3 + small * 0.6 + 4); if (NEW) paperPart(g, 0, 0, W, bh, W, H); else { g.fillStyle = 'rgba(14,18,22,.88)'; g.fillRect(0, 0, W, bh); } }
   const floorTxt = r.tw != null ? `Floor ${r.tw * 10 + fl}` : `Floor ${fl} / ${st.floors}`;
   const line1 = pick(mode === 'run' ? [`Level ${r.n} of ${RUN_LEVELS} · ${floorTxt}`, `Level ${r.n} · ${floorTxt}`, floorTxt]
-    : r.tw != null ? [`Tower · ${floorTxt}`, floorTxt] : r.wk ? [`${wkName(r.wk)} · ${floorTxt}`, floorTxt] : [`Level ${r.n} · ${floorTxt}`, floorTxt], small, 500);
+    : r.tw != null ? [`Tower · ${floorTxt}`, floorTxt] : r.wk ? [`${wkName(r.wk)} · ${floorTxt}`, floorTxt] : [`${lvName(r)} · ${floorTxt}`, floorTxt], small, 500);
   g.fillStyle = P.sub;
   if (!take) g.fillText(line1, W / 2, y1);
   // 通しは、それまでの合計（落ちた回とやり直しの分も入る）に今の挑戦の時間を足す
@@ -1176,7 +1236,7 @@ function draw() {
   if (NEW && r.state === 'ready') { g.font = BIG(Math.round(big * 1.5), 800); g.fillText(String(Math.ceil(r.wait / BEAT)), W / 2, y2); }
   else if (!take) g.fillText(fmt(shown), W / 2, y2);
   // ゴーストの見分け（色の点とタイム）。入らなければ「Your best」を「Best」に縮める
-  const m = ghostMine.get(r.tw != null ? 't:' + r.tw : r.wk ? 'w:' + r.wk : r.n);
+  const m = ghostMine.get(r.key);
   const legend = (mineLabel) => {
     const bt = botTicks(r);
     // 塔ではボットの時間を出さない（CANON U7 の例外）
@@ -1220,7 +1280,8 @@ function draw() {
   }
   g.textAlign = 'center';
   // 説明（新しい仕掛けのレベルの始め）。日本語に差し替えられるよう、canvas ではなく文字の要素で出す
-  const hint = HINTS[r.n] && t < 240 && r.f < 2 && r.state !== 'dead' ? HINTS[r.n] : '';
+  const h = r.sw ? (r.sw === 1 ? SW_HINT : '') : HINTS[r.n];
+  const hint = h && t < 240 && r.f < 2 && r.state !== 'dead' ? h : '';
   if (hintEl.dataset.s !== hint) { hintEl.dataset.s = hint; hintEl.textContent = hint; hintEl.hidden = !hint; }
   if (r.state === 'ready' && !NEW) {
     // 拍の始めに大きく出て、拍の終わりに向けて薄く小さくなる
